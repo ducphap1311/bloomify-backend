@@ -22,7 +22,7 @@ const searchVideo = async (req, res) => {
       .slice(0, 20);
 
     const results = videos.map((v) => ({
-      videoId: v.id,
+      id: v.id,
       title: v.title?.text ?? "",
       author: v.author?.name ?? "",
       thumbnail: v.thumbnails?.[0]?.url ?? "",

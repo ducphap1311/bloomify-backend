@@ -12,7 +12,7 @@ app.use(
   }),
 );
 
-app.use("/api/v1/videos", cors(), videoRouter);
+app.use("/api/v1/videos", videoRouter);
 app.use(notFound);
 
 app.listen(5000, () => console.log("Server is listening on port 5000"));
