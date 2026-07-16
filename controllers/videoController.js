@@ -1,10 +1,11 @@
-// libs
-const { Innertube } = require("youtubei.js");
-
 let innertubePromise;
 
 const getInnertube = () => {
-  if (!innertubePromise) innertubePromise = Innertube.create();
+  if (!innertubePromise) {
+    innertubePromise = import("youtubei.js").then(({ Innertube }) =>
+      Innertube.create(),
+    );
+  }
   return innertubePromise;
 };
 
