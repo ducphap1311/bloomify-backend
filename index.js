@@ -8,7 +8,7 @@ const notFound = require("./middlewares/notFound");
 
 app.use(
   cors({
-    origin: "http://localhost:3000",
+    origin: "*",
   }),
 );
 
