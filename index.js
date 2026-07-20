@@ -16,21 +16,22 @@ app.use(
     origin: "*",
   }),
 );
+
+// app.use(async (req, res, next) => {
+//   try {
+//     await connectDB(process.env.MONGO_URI);
+//     next();
+//   } catch (error) {
+//     next(error);
+//   }
+// });
+
 app.use("/api/v1/videos", videoRouter);
 app.use(notFound);
 
-const start = async () => {
-  try {
-    await connectDB();
-    const port = process.env.PORT || 5000;
-    app.listen(port, () => console.log(`Server is listening on port ${port}`));
-  } catch (error) {
-    console.log(error);
-  }
-};
-
 if (require.main === module) {
-  start();
+  const port = process.env.PORT || 5000;
+  app.listen(port, () => console.log(`Server is listening on port ${port}`));
 }
 
 module.exports = app;
