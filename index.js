@@ -16,15 +16,17 @@ app.use(
     origin: "*",
   }),
 );
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// app.use(async (req, res, next) => {
-//   try {
-//     await connectDB(process.env.MONGO_URI);
-//     next();
-//   } catch (error) {
-//     next(error);
-//   }
-// });
+app.use(async (req, res, next) => {
+  try {
+    await connectDB(process.env.MONGO_URI);
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.use("/api/v1/videos", videoRouter);
 app.use(notFound);

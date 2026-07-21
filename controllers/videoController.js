@@ -1,3 +1,6 @@
+// models
+const Video = require("../models/Video");
+
 let innertubePromise;
 
 const getInnertube = () => {
@@ -38,4 +41,38 @@ const searchVideo = async (req, res) => {
   }
 };
 
-module.exports = searchVideo;
+const createFavoriteVideo = async (req, res) => {
+  try {
+    const newFavoriteVideo = await Video.create(req.body);
+    res.status(201).json({ video: newFavoriteVideo });
+  } catch (error) {
+    console.log(error);
+  }
+};
+
+const deleteFavoriteVideo = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const deletedVideo = await Video.findByIdAndDelete({ _id: id });
+    res.status(201).json({ video: deleteFavoriteVideo });
+  } catch (error) {
+    console.log(error);
+  }
+};
+
+const getFavoriteVideos = async (req, res) => {
+  try {
+    const favoriteVideos = await Video.find();
+    res.status(200).json({ videos: favoriteVideos });
+  } catch (error) {
+    console.log(error);
+  }
+};
+
+module.exports = {
+  searchVideo,
+  createFavoriteVideo,
+  deleteFavoriteVideo,
+  getFavoriteVideos,
+};

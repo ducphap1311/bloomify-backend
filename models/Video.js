@@ -4,6 +4,11 @@ const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
 const videoSchema = new Schema({
+  videoId: {
+    type: String,
+    required: [true, "Please provide video id"],
+    unique: true,
+  },
   title: {
     type: String,
     required: [true, "Please provide title name"],
@@ -24,6 +29,10 @@ const videoSchema = new Schema({
     type: String,
     required: false,
   },
+  isFavorite: {
+    type: Boolean,
+    required: false,
+  },
 });
 
-export const Video = mongoose.model("Video", videoSchema);
+module.exports = mongoose.model("Video", videoSchema);
