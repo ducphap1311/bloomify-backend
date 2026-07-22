@@ -3,12 +3,12 @@ import mongoose from "mongoose";
 
 const { Schema } = mongoose;
 
-const videoSchema = new Schema(
+const songSchema = new Schema(
   {
-    videoId: {
+    songId: {
       type: String,
-      required: [true, "videoId is required"],
-      unique: [true, "Video id must be unique"],
+      required: [true, "songId is required"],
+      unique: [true, "Song id must be unique"],
     },
     title: {
       type: String,
@@ -36,6 +36,6 @@ const videoSchema = new Schema(
   },
 );
 
-const Video = mongoose.model("Video", videoSchema);
+const Song = mongoose.model("Song", songSchema);
 
-export default Video;
+export default Song;
