@@ -3,10 +3,12 @@ import Innertube from "youtubei.js";
 import { StatusCodes } from "http-status-codes";
 // models
 import Song from "../models/Song.js";
-// others
+// errors
+import { createCustomError } from "../errors/CustomError.js";
+// utils
 import { getInntertubePromise } from "../utils/index.js";
 
-export const searchSong = async (req, res) => {
+export const searchSongs = async (req, res) => {
   const { q } = req.query;
   if (!q)
     return res
@@ -29,12 +31,11 @@ export const searchSong = async (req, res) => {
 
     res.json(results);
   } catch (e) {
-    console.error(e);
     res.status(500).json({ error: "Something went wrong, try later!" });
   }
 };
 
-export const createFavoriteSong = async (req, res) => {
+export const addFavoriteSong = async (req, res) => {
   try {
     const newFavoriteSong = await Song.create(req.body);
     res.status(201).json({ song: newFavoriteSong });
@@ -43,14 +44,24 @@ export const createFavoriteSong = async (req, res) => {
   }
 };
 
-export const deleteFavoriteSong = async (req, res) => {
+export const deleteFavoriteSong = async (req, res, next) => {
   const { id } = req.params;
+
+  if (!id) {
+    next(createCustomError(StatusCodes.BAD_REQUEST, "Song id is required"));
+  }
 
   try {
     const deletedSong = await Song.findByIdAndDelete({ _id: id });
+    if (!deletedSong) {
+      next(
+        createCustomError(StatusCodes.BAD_REQUEST, "Song id does not exist"),
+      );
+    }
+
     res.status(204).json({ song: deleteFavoriteSong });
   } catch (error) {
-    res.status(400).json({ id: "id not found" });
+    next(createCustomError(StatusCodes.BAD_REQUEST, "Song id does not exist"));
   }
 };
 
@@ -60,5 +71,19 @@ export const getFavoriteSongs = async (req, res) => {
     res.status(200).json({ songs: favoriteSongs });
   } catch (error) {
     console.log(error);
+  }
+};
+
+export const getSongDetails = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const song = await Song.findOne({ _id: id });
+    if (!song) {
+      return res.status(400).json({ msg: "song id not found" });
+    }
+    res.status(StatusCodes.OK).json({ song });
+  } catch (error) {
+    next(error);
   }
 };

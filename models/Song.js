@@ -5,7 +5,7 @@ const { Schema } = mongoose;
 
 const songSchema = new Schema(
   {
-    songId: {
+    videoId: {
       type: String,
       required: [true, "songId is required"],
       unique: [true, "Song id must be unique"],

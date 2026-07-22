@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import songRouter from "./routes/songRouter.js";
 // errors
 import notFound from "./errors/notFound.js";
+import { errorHandler } from "./errors/errorHandler.js";
 // others
 import connectDB from "./db/connectDB.js";
 
@@ -32,6 +33,8 @@ app.use(async (req, res, next) => {
 
 app.use("/api/v1/songs", songRouter);
 app.use(notFound);
+
+app.use(errorHandler);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = process.env.PORT || 5000;
