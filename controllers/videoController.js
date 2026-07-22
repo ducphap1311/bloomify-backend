@@ -1,18 +1,18 @@
+// libs
+import Innertube from "youtubei.js";
 // models
-const Video = require("../models/Video");
+import Video from "../models/Video.js";
 
 let innertubePromise;
 
 const getInnertube = () => {
   if (!innertubePromise) {
-    innertubePromise = import("youtubei.js").then(({ Innertube }) =>
-      Innertube.create(),
-    );
+    innertubePromise = Innertube.create();
   }
   return innertubePromise;
 };
 
-const searchVideo = async (req, res) => {
+export const searchVideo = async (req, res) => {
   const { q } = req.query;
   if (!q)
     return res.status(400).json({ error: "Something went wrong, try later!" });
@@ -31,7 +31,6 @@ const searchVideo = async (req, res) => {
       author: v.author?.name ?? "",
       thumbnail: v.thumbnails?.[0]?.url ?? "",
       duration: v.length_text?.text ?? "",
-      views: v.view_count?.text ?? v.short_view_count?.text ?? "",
     }));
 
     res.json(results);
@@ -41,16 +40,16 @@ const searchVideo = async (req, res) => {
   }
 };
 
-const createFavoriteVideo = async (req, res) => {
+export const createFavoriteVideo = async (req, res) => {
   try {
     const newFavoriteVideo = await Video.create(req.body);
     res.status(201).json({ video: newFavoriteVideo });
   } catch (error) {
-    console.log(error);
+    res.status(400).json({ error });
   }
 };
 
-const deleteFavoriteVideo = async (req, res) => {
+export const deleteFavoriteVideo = async (req, res) => {
   const { id } = req.params;
 
   try {
@@ -61,18 +60,11 @@ const deleteFavoriteVideo = async (req, res) => {
   }
 };
 
-const getFavoriteVideos = async (req, res) => {
+export const getFavoriteVideos = async (req, res) => {
   try {
     const favoriteVideos = await Video.find();
     res.status(200).json({ videos: favoriteVideos });
   } catch (error) {
     console.log(error);
   }
-};
-
-module.exports = {
-  searchVideo,
-  createFavoriteVideo,
-  deleteFavoriteVideo,
-  getFavoriteVideos,
 };

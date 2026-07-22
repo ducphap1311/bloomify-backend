@@ -1,5 +1,5 @@
 // libs
-const mongoose = require("mongoose");
+import mongoose from "mongoose";
 
 let connectionPromise = null;
 
@@ -10,4 +10,4 @@ const connectDB = (url) => {
   return connectionPromise;
 };
 
-module.exports = { connectDB };
+export default connectDB;

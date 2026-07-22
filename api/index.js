@@ -1,2 +1,2 @@
 // config vercel
-module.exports = require("../index.js");
+export { default } from "../index.js";
