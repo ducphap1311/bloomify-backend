@@ -23,6 +23,7 @@ export const searchSongs = async (req, res) => {
 
     const results = songs.map((v) => ({
       id: v.id,
+      videoId: v.id,
       title: v.title?.text ?? "",
       author: v.author?.name ?? "",
       thumbnail: v.thumbnails?.[0]?.url ?? "",
