@@ -24,11 +24,12 @@ const songSchema = new Schema(
     },
     duration: {
       type: String,
-      required: false,
+      required: true,
     },
-    isFavorite: {
+    isLiked: {
       type: Boolean,
       required: false,
+      default: true,
     },
   },
   {

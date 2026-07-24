@@ -3,10 +3,10 @@ import { Router } from "express";
 // controllers
 import {
   searchSongs,
-  deleteFavoriteSong,
-  getFavoriteSongs,
+  deleteLikedSong,
+  getLikedSongs,
   getSongDetails,
-  addFavoriteSong,
+  addLikedSong,
 } from "../controllers/songController.js";
 
 const songRouter = Router();
@@ -14,9 +14,9 @@ const songRouter = Router();
 songRouter.route("/search").get(searchSongs);
 songRouter
   .route("/")
-  .get(getFavoriteSongs)
-  .post(addFavoriteSong)
-  .delete(deleteFavoriteSong);
-songRouter.route("/:id").delete(deleteFavoriteSong).get(getSongDetails);
+  .get(getLikedSongs)
+  .post(addLikedSong)
+  .delete(deleteLikedSong);
+songRouter.route("/:id").delete(deleteLikedSong).get(getSongDetails);
 
 export default songRouter;

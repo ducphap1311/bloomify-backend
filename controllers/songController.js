@@ -36,16 +36,16 @@ export const searchSongs = async (req, res) => {
   }
 };
 
-export const addFavoriteSong = async (req, res) => {
+export const addLikedSong = async (req, res) => {
   try {
-    const newFavoriteSong = await Song.create(req.body);
-    res.status(201).json({ song: newFavoriteSong });
+    const newLikedSong = await Song.create(req.body);
+    res.status(201).json({ song: newLikedSong });
   } catch (error) {
     res.status(400).json({ error });
   }
 };
 
-export const deleteFavoriteSong = async (req, res, next) => {
+export const deleteLikedSong = async (req, res, next) => {
   const { id } = req.params;
 
   if (!id) {
@@ -60,16 +60,16 @@ export const deleteFavoriteSong = async (req, res, next) => {
       );
     }
 
-    res.status(204).json({ song: deleteFavoriteSong });
+    res.status(204).json({ song: deleteLikedSong });
   } catch (error) {
     next(createCustomError(StatusCodes.BAD_REQUEST, "Song id does not exist"));
   }
 };
 
-export const getFavoriteSongs = async (req, res) => {
+export const getLikedSongs = async (req, res) => {
   try {
-    const favoriteSongs = await Song.find();
-    res.status(200).json({ songs: favoriteSongs });
+    const likedSongs = await Song.find();
+    res.status(200).json({ songs: likedSongs });
   } catch (error) {
     console.log(error);
   }
