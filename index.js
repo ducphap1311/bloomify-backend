@@ -33,7 +33,6 @@ app.use(async (req, res, next) => {
 
 app.use("/api/v1/songs", songRouter);
 app.use(notFound);
-
 app.use(errorHandler);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

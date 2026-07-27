@@ -22,7 +22,7 @@ export const searchSongs = async (req, res) => {
     const songs = search.results.filter((v) => v.type === "Video");
 
     const results = songs.map((v) => ({
-      id: v.id,
+      _id: v.id,
       videoId: v.id,
       title: v.title?.text ?? "",
       author: v.author?.name ?? "",
