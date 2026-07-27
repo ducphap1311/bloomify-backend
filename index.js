@@ -4,12 +4,12 @@ import dotenv from "dotenv";
 import cors from "cors";
 import { fileURLToPath } from "url";
 // routes
-import songRouter from "./routes/songRouter.js";
+import songRouter from "./routes/song.js";
 // errors
 import notFound from "./errors/notFound.js";
-import { errorHandler } from "./errors/errorHandler.js";
+import { errorHandler } from "./errors/error-handler.js";
 // configs
-import connectDB from "./configs/connectDB.js";
+import connectDB from "./db/connect.js";
 
 const app = express();
 dotenv.config();

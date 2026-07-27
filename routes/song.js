@@ -7,7 +7,7 @@ import {
   getLikedSongs,
   getSongDetails,
   addLikedSong,
-} from "../controllers/songController.js";
+} from "../controllers/song.js";
 
 const songRouter = Router();
 

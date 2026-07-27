@@ -1,5 +1,5 @@
 // errors
-import { CustomError } from "./CustomError.js";
+import { CustomError } from "./custom-error.js";
 
 export const errorHandler = (err, req, res, next) => {
   if (err instanceof CustomError) {
