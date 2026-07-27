@@ -7,12 +7,11 @@ import Song from "../models/Song.js";
 import { createCustomError } from "../errors/CustomError.js";
 // utils
 import { getInntertubePromise } from "../utils/index.js";
-// configs
-import { asyncWrapper } from "../configs/asyncWrapper.js";
 
-export const searchSongs = asyncWrapper(async (req, res, next) => {
+export const searchSongs = async (req, res, next) => {
   const { q } = req.query;
-  if (!q) return next(StatusCodes.BAD_REQUEST, "No result found");
+
+  if (!q) throw createCustomError(StatusCodes.BAD_REQUEST, "No result found");
 
   const yt = await getInntertubePromise();
   const search = await yt.search(q, { type: "video" });
@@ -29,39 +28,35 @@ export const searchSongs = asyncWrapper(async (req, res, next) => {
   }));
 
   res.json(results);
-});
+};
 
-export const addLikedSong = asyncWrapper(async (req, res) => {
+export const addLikedSong = async (req, res) => {
   const newLikedSong = await Song.create(req.body);
   res.status(201).json({ song: newLikedSong });
-});
+};
 
-export const deleteLikedSong = asyncWrapper(async (req, res, next) => {
+export const deleteLikedSong = async (req, res, next) => {
   const { id } = req.params;
 
   const deletedSong = await Song.findByIdAndDelete({ _id: id });
   if (!deletedSong) {
-    return next(
-      createCustomError(StatusCodes.BAD_GATEWAY, "Song does not exist"),
-    );
+    throw createCustomError(StatusCodes.BAD_GATEWAY, "Song does not exist");
   }
 
   res.status(204).json({ song: deleteLikedSong });
-});
+};
 
-export const getLikedSongs = asyncWrapper(async (req, res) => {
+export const getLikedSongs = async (req, res) => {
   const likedSongs = await Song.find();
   res.status(200).json({ songs: likedSongs });
-});
+};
 
-export const getSongDetails = asyncWrapper(async (req, res) => {
+export const getSongDetails = async (req, res) => {
   const { id } = req.params;
   const song = await Song.findOne({ _id: id });
   if (!song) {
-    return next(
-      createCustomError(StatusCodes.BAD_REQUEST, "Song does not exist"),
-    );
+    throw createCustomError(StatusCodes.BAD_REQUEST, "Song does not exist");
   }
 
   res.status(StatusCodes.OK).json({ song });
-});
+};

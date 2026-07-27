@@ -8,8 +8,8 @@ import songRouter from "./routes/songRouter.js";
 // errors
 import notFound from "./errors/notFound.js";
 import { errorHandler } from "./errors/errorHandler.js";
-// others
-import connectDB from "./db/connectDB.js";
+// configs
+import connectDB from "./configs/connectDB.js";
 
 const app = express();
 dotenv.config();
