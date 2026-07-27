@@ -1,8 +1,7 @@
 export class CustomError extends Error {
   constructor(errorCode, errorMessage) {
-    super();
+    super(errorMessage);
     this.errorCode = errorCode;
-    this.errorMessage = errorMessage;
   }
 }
 
