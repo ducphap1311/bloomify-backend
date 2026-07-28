@@ -1,2 +1,3 @@
 export { BadRequest } from "./bad-request.js";
 export { CustomError } from "./custom-error.js";
+export { Unauthenticated } from "./unauthenticated.js";

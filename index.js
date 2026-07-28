@@ -5,6 +5,7 @@ import cors from "cors";
 import { fileURLToPath } from "url";
 // routes
 import songRouter from "./routes/song.js";
+import userRouter from "./routes/user.js";
 // errors
 import notFound from "./errors/notFound.js";
 import { errorHandler } from "./errors/error-handler.js";
@@ -32,6 +33,8 @@ app.use(async (req, res, next) => {
 });
 
 app.use("/api/v1/songs", songRouter);
+app.use("/api/v1/auth", userRouter);
+
 app.use(notFound);
 app.use(errorHandler);
 
