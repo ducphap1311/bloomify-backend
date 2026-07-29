@@ -8,15 +8,13 @@ import {
   getSongDetails,
   addLikedSong,
 } from "../controllers/song.js";
+// middlewares
+import { checkAuth } from "../middlewares/auth.js";
 
 const songRouter = Router();
 
 songRouter.route("/search").get(searchSongs);
-songRouter
-  .route("/")
-  .get(getLikedSongs)
-  .post(addLikedSong)
-  .delete(deleteLikedSong);
-songRouter.route("/:id").delete(deleteLikedSong).get(getSongDetails);
+songRouter.route("/").get(getLikedSongs).post(addLikedSong);
+songRouter.route("/:id").delete(checkAuth, deleteLikedSong).get(getSongDetails);
 
 export default songRouter;

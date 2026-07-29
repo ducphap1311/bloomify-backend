@@ -19,19 +19,20 @@ const isValidPassword = (password) => {
 const userSchema = new Schema({
   username: {
     type: String,
-    required: [true, "user name is required"],
+    required: [true, "User name is required"],
   },
   email: {
     type: String,
-    required: [true, "email is required"],
+    required: [true, "Email is required"],
     trim: true,
     lowercase: true,
-    unique: [true, "email is unique"],
-    validate: [validateEmail, "email address is invalid"],
+    unique: [true, "Email is unique"],
+    validate: [validateEmail, "Email address is invalid"],
   },
   password: {
     type: String,
     trim: true,
+    minLength: [8, "Password must be at least 8 characters"],
     validate: {
       validator: isValidPassword,
       message:
@@ -52,7 +53,7 @@ userSchema.methods.comparePassword = async function (password) {
 
 userSchema.methods.createJWT = function () {
   const token = jwt.sign({ email: this.email }, process.env.JWT_SECRET, {
-    expiresIn: "1h",
+    expiresIn: "1m",
   });
 
   return token;
