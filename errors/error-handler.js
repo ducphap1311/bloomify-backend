@@ -1,7 +1,7 @@
 // errors
 import { CustomError } from "./custom-error.js";
 
-export const errorHandler = (err, req, res, next) => {
+export const errorHandler = (err, req, res) => {
   if (err instanceof CustomError) {
     return res.status(err.statusCode).json({ msg: err.message });
   }

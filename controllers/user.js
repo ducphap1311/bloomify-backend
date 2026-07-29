@@ -1,12 +1,9 @@
 // libs
 import { StatusCodes } from "http-status-codes";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 // models
 import { User } from "../models/User.js";
 // errors
-import { BadRequest } from "../errors/bad-request.js";
-import { Unauthenticated } from "../errors/unauthenticated.js";
+import { BadRequest, Unauthenticated } from "../errors/index.js";
 
 export const register = async (req, res) => {
   const user = await User.create(req.body);

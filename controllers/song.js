@@ -1,5 +1,4 @@
 // libs
-import Innertube from "youtubei.js";
 import { StatusCodes } from "http-status-codes";
 // models
 import Song from "../models/Song.js";
@@ -8,7 +7,7 @@ import { BadRequest } from "../errors/index.js";
 // utils
 import { getInntertubePromise } from "../utils/index.js";
 
-export const searchSongs = async (req, res, next) => {
+export const searchSongs = async (req, res) => {
   const { q } = req.query;
 
   if (!q) throw new BadRequest("No result found");
@@ -35,7 +34,7 @@ export const addLikedSong = async (req, res) => {
   res.status(201).json({ song: newLikedSong });
 };
 
-export const deleteLikedSong = async (req, res, next) => {
+export const deleteLikedSong = async (req, res) => {
   const { id } = req.params;
 
   const deletedSong = await Song.findByIdAndDelete({ _id: id });
