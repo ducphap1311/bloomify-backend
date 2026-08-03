@@ -25,5 +25,5 @@ export const errorHandler = (err, req, res, _next) => {
 
   res
     .status(StatusCodes.INTERNAL_SERVER_ERROR)
-    .json({ msg: "Something went wrong, try later!" });
+    .json({ msg: "Something went wrong, try later!", err });
 };
