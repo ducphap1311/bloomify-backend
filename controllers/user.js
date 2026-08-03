@@ -5,7 +5,7 @@ import { User } from "../models/User.js";
 // errors
 import { BadRequest, Unauthenticated } from "../errors/index.js";
 
-export const register = async (req, res) => {
+export const signUp = async (req, res) => {
   const user = await User.create(req.body);
 
   res.status(StatusCodes.CREATED).json({
@@ -16,7 +16,7 @@ export const register = async (req, res) => {
   });
 };
 
-export const login = async (req, res) => {
+export const signIn = async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
@@ -36,5 +36,5 @@ export const login = async (req, res) => {
 
   const token = user.createJWT();
 
-  res.status(StatusCodes.ACCEPTED).json({ isLogin: true, token });
+  res.status(StatusCodes.ACCEPTED).json({ email: user.email, token });
 };

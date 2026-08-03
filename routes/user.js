@@ -1,11 +1,11 @@
 // libs
 import { Router } from "express";
 // controllers
-import { login, register } from "../controllers/user.js";
+import { signIn, signUp } from "../controllers/user.js";
 
 const userRouter = Router();
 
-userRouter.route("/register").post(register);
-userRouter.route("/login").post(login);
+userRouter.route("/sign-up").post(signUp);
+userRouter.route("/sign-in").post(signIn);
 
 export default userRouter;
