@@ -3,9 +3,10 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import { fileURLToPath } from "url";
+import cookieParser from "cookie-parser";
 // routes
-import songRouter from "./routes/song.js";
-import userRouter from "./routes/user.js";
+import songRouter from "./routes/song.route.js";
+import userRouter from "./routes/user.route.js";
 // errors
 import notFound from "./errors/notFound.js";
 // middlewares
@@ -16,9 +17,10 @@ import connectDB from "./config/db.js";
 const app = express();
 dotenv.config();
 
+app.use(cookieParser());
 app.use(
   cors({
-    origin: "*",
+    origin: process.env.ALLOWED_ORIGINS?.split(",") || "http://localhost:3000",
   }),
 );
 app.use(express.json());

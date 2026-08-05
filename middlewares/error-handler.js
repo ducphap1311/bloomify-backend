@@ -6,7 +6,7 @@ import { CustomError } from "../errors/custom-error.js";
 import {
   handleUniqueError,
   handleValidatorError,
-} from "../utils/errorResponse/index.js";
+} from "../utils/error-response.js";
 
 export const errorHandler = (err, req, res, _next) => {
   if (err instanceof CustomError) {

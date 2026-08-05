@@ -52,11 +52,17 @@ userSchema.methods.comparePassword = async function (password) {
 };
 
 userSchema.methods.createJWT = function () {
-  const token = jwt.sign({ email: this.email }, process.env.JWT_SECRET, {
-    expiresIn: "1m",
-  });
+  const token = jwt.sign(
+    { sub: this._id, email: this.email },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "30m",
+    },
+  );
 
   return token;
 };
 
-export const User = mongoose.model("User", userSchema);
+const User = mongoose.model("User", userSchema);
+
+export default User;

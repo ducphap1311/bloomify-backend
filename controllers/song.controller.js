@@ -1,7 +1,7 @@
 // libs
 import { StatusCodes } from "http-status-codes";
 // models
-import Song from "../models/Song.js";
+import Song from "../models/song.model.js";
 // errors
 import { BadRequest } from "../errors/index.js";
 // utils
