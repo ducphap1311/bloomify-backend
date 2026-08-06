@@ -4,8 +4,9 @@ export const refreshCookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax",
-  path: "/auth/refresh",
+  path: "/",
   maxAge: REFRESH_TTL_MS,
+  domain: "localhost",
 };
 
 export const setRefreshCookie = (res, raw) =>

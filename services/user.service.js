@@ -25,6 +25,7 @@ export const signInUser = async ({ email, password }) => {
 
 export const rotateRefreshToken = async (rawOldToken) => {
   const oldHash = hashToken(rawOldToken);
+
   const stored = await RefreshToken.findOne({ tokenHash: oldHash });
 
   if (!stored) throw new Unauthenticated("Invalid credential");
@@ -53,8 +54,10 @@ export const rotateRefreshToken = async (rawOldToken) => {
     userId: stored.userId,
     tokenHash: newHash,
     expiredAt: new Date(
-      Math.min(Date.now() + REFRESH_TTL_MS),
-      stored.sessionExpiresAt.getTime(),
+      Math.min(
+        Date.now() + REFRESH_TTL_MS,
+        new Date(stored.sessionExpiresAt).getTime(),
+      ),
     ),
     sessionExpiresAt: stored.sessionExpiresAt,
   });
@@ -85,6 +88,7 @@ export const revokeRefreshToken = async (rawToken) => {
 
 export const issueRefreshToken = async (userId) => {
   const { raw, hash } = generateRefreshToken();
+
   await RefreshToken.create({
     userId,
     tokenHash: hash,

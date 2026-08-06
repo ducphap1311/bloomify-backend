@@ -7,6 +7,6 @@ const userRouter = Router();
 
 userRouter.route("/sign-up").post(signUp);
 userRouter.route("/sign-in").post(signIn);
-userRouter.route("/refresh").get(refresh);
+userRouter.route("/refresh").post(refresh);
 
 export default userRouter;

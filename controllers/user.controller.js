@@ -32,7 +32,7 @@ export const signIn = async (req, res) => {
     throw new BadRequest("Please provide email and password");
   }
 
-  const { accessToken, refreshRaw } = await signInUser;
+  const { accessToken, refreshRaw } = await signInUser({ email, password });
 
   setRefreshCookie(res, refreshRaw);
   res.status(StatusCodes.ACCEPTED).json({ email, accessToken });
@@ -48,8 +48,9 @@ export const refresh = async (req, res) => {
 
     setRefreshCookie(res, newRaw);
     return res.status(StatusCodes.CREATED).json({ accessToken });
-  } catch {
+  } catch (error) {
     clearRefreshCookie(res);
+    console.log(error);
     throw new Unauthenticated("Invalid tokens");
   }
 };
