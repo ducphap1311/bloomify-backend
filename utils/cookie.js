@@ -6,7 +6,7 @@ export const refreshCookieOptions = {
   sameSite: "lax",
   path: "/",
   maxAge: REFRESH_TTL_MS,
-  domain: "localhost",
+  domain: process.env.REFRESH_COOKIE_DOMAIN,
 };
 
 export const setRefreshCookie = (res, raw) =>
