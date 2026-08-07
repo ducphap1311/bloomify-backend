@@ -55,10 +55,11 @@ export const refresh = async (req, res) => {
   }
 };
 
-export const logout = async (req, res) => {
+export const signOut = async (req, res) => {
   const raw = req.cookies[REFRESH_COOKIE];
-  if (raw) await revokeRefreshToken(raw);
+  if (!raw) throw new Unauthenticated("No refresh token found!");
 
+  await revokeRefreshToken(raw);
   clearRefreshCookie(res);
   return res.json({ msg: "Logged out" });
 };
