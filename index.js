@@ -6,12 +6,12 @@ import { fileURLToPath } from "url";
 import cookieParser from "cookie-parser";
 // routes
 import songRouter from "./routes/song.route.js";
-import userRouter from "./routes/user.route.js";
+import authRouter from "./routes/auth.route.js";
 // errors
 import notFound from "./errors/notFound.js";
 // middlewares
 import { errorHandler } from "./middlewares/error-handler.js";
-// configs
+// others
 import connectDB from "./config/db.js";
 
 const app = express();
@@ -39,7 +39,7 @@ app.use(async (req, res, next) => {
 });
 
 app.use("/api/v1/songs", songRouter);
-app.use("/api/v1/auth", userRouter);
+app.use("/api/v1/auth", authRouter);
 
 app.use(notFound);
 app.use(errorHandler);

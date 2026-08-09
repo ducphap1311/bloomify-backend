@@ -3,12 +3,12 @@ import User from "../models/user.model.js";
 import RefreshToken from "../models/refreshToken.model.js";
 // errors
 import { Unauthenticated } from "../errors/index.js";
-// constants
-import { REFRESH_TTL_MS, SESSION_TTL_MS } from "../constants/index.js";
 // utils
-import { generateRefreshToken, hashToken } from "../utils/index.js";
+import { generateRefreshToken, hashToken } from "../utils/auth.js";
+// others
+import { REFRESH_TTL_MS, SESSION_TTL_MS } from "../constants/index.js";
 
-export const signInUser = async ({ email, password }) => {
+const signInUser = async ({ email, password }) => {
   const user = await User.findOne({ email: email });
 
   if (!user) throw new Unauthenticated("Invalid credentials");
@@ -23,12 +23,12 @@ export const signInUser = async ({ email, password }) => {
   return { accessToken, refreshRaw };
 };
 
-export const rotateRefreshToken = async (rawOldToken) => {
+const rotateRefreshToken = async (rawOldToken) => {
   const oldHash = hashToken(rawOldToken);
 
   const stored = await RefreshToken.findOne({ tokenHash: oldHash });
 
-  if (!stored) throw new Unauthenticated("Invalid credential");
+  if (!stored) throw new Unauthenticated("Invalid refresh token");
 
   if (stored.revokedAt) {
     await RefreshToken.updateMany(
@@ -76,7 +76,7 @@ export const rotateRefreshToken = async (rawOldToken) => {
   return { user, newRaw, accessToken };
 };
 
-export const revokeRefreshToken = async (rawToken) => {
+const revokeRefreshToken = async (rawToken) => {
   await RefreshToken.updateOne(
     {
       tokenHash: hashToken(rawToken),
@@ -86,7 +86,7 @@ export const revokeRefreshToken = async (rawToken) => {
   );
 };
 
-export const issueRefreshToken = async (userId) => {
+const issueRefreshToken = async (userId) => {
   const { raw, hash } = generateRefreshToken();
 
   await RefreshToken.create({
@@ -97,4 +97,11 @@ export const issueRefreshToken = async (userId) => {
   });
 
   return raw;
+};
+
+export {
+  signInUser,
+  issueRefreshToken,
+  revokeRefreshToken,
+  rotateRefreshToken,
 };

@@ -5,13 +5,10 @@ import User from "../models/user.model.js";
 // errors
 import { BadRequest, Unauthenticated } from "../errors/index.js";
 // services
-import {
-  revokeRefreshToken,
-  rotateRefreshToken,
-  signInUser,
-} from "../services/user.service.js";
+import * as authService from "../services/auth.service.js";
 // utils
-import { clearRefreshCookie, setRefreshCookie } from "../utils/cookie.js";
+import { clearRefreshCookie, setRefreshCookie } from "../utils/auth.js";
+// others
 import { REFRESH_COOKIE } from "../constants/index.js";
 
 export const signUp = async (req, res) => {
@@ -32,7 +29,10 @@ export const signIn = async (req, res) => {
     throw new BadRequest("Please provide email and password");
   }
 
-  const { accessToken, refreshRaw } = await signInUser({ email, password });
+  const { accessToken, refreshRaw } = await authService.signInUser({
+    email,
+    password,
+  });
 
   setRefreshCookie(res, refreshRaw);
   res.status(StatusCodes.ACCEPTED).json({ email, accessToken });
@@ -41,16 +41,15 @@ export const signIn = async (req, res) => {
 export const refresh = async (req, res) => {
   const raw = req.cookies[REFRESH_COOKIE];
 
-  if (!raw) return res.status(401).json({ msg: "No refresh token" });
+  if (!raw) throw new Unauthenticated("No refresh token found");
 
   try {
-    const { newRaw, accessToken } = await rotateRefreshToken(raw);
+    const { newRaw, accessToken } = await authService.rotateRefreshToken(raw);
 
     setRefreshCookie(res, newRaw);
     return res.status(StatusCodes.CREATED).json({ accessToken });
-  } catch (error) {
+  } catch {
     clearRefreshCookie(res);
-    console.log(error);
     throw new Unauthenticated("Invalid tokens");
   }
 };
@@ -59,7 +58,8 @@ export const signOut = async (req, res) => {
   const raw = req.cookies[REFRESH_COOKIE];
   if (!raw) throw new Unauthenticated("No refresh token found!");
 
-  await revokeRefreshToken(raw);
+  await authService.revokeRefreshToken(raw);
+
   clearRefreshCookie(res);
   return res.json({ msg: "Logged out" });
 };

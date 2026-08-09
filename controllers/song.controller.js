@@ -1,61 +1,40 @@
 // libs
 import { StatusCodes } from "http-status-codes";
-// models
-import Song from "../models/song.model.js";
+// services
+import * as songService from "../services/song.service.js";
 // errors
 import { BadRequest } from "../errors/index.js";
-// utils
-import { getInntertubePromise } from "../utils/index.js";
 
 export const searchSongs = async (req, res) => {
   const { q } = req.query;
 
   if (!q) throw new BadRequest("No result found");
 
-  const yt = await getInntertubePromise();
-  const search = await yt.search(q, { type: "video" });
+  const songs = await songService.searchSongs(q);
 
-  const songs = search.results.filter((v) => v.type === "Video");
-
-  const results = songs.map((v) => ({
-    _id: v.id,
-    videoId: v.id,
-    title: v.title?.text ?? "",
-    author: v.author?.name ?? "",
-    thumbnail: v.thumbnails?.[0]?.url ?? "",
-    duration: v.length_text?.text ?? "",
-  }));
-
-  res.json(results);
+  res.json(songs);
 };
 
 export const addLikedSong = async (req, res) => {
-  const newLikedSong = await Song.create(req.body);
+  const newLikedSong = await songService.addLikedSong(req.body);
+
   res.status(201).json({ song: newLikedSong });
 };
 
 export const deleteLikedSong = async (req, res) => {
-  const { id } = req.params;
+  const deletedSong = await songService.deleteLikedSong(req.params);
 
-  const deletedSong = await Song.findByIdAndDelete({ _id: id });
-  if (!deletedSong) {
-    throw new BadRequest("Song does not exist");
-  }
-
-  res.status(204).json({ song: deleteLikedSong });
+  res.status(204).json({ song: deletedSong });
 };
 
 export const getLikedSongs = async (req, res) => {
-  const likedSongs = await Song.find();
+  const likedSongs = await songService.getLikedSongsList();
+
   res.status(200).json({ songs: likedSongs });
 };
 
 export const getSongDetails = async (req, res) => {
-  const { id } = req.params;
-  const song = await Song.findOne({ _id: id });
-  if (!song) {
-    throw new BadRequest("Song does not exist");
-  }
+  const song = await songService.getSongDetails(req.params);
 
   res.status(StatusCodes.OK).json({ song });
 };
