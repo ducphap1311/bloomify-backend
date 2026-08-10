@@ -22,7 +22,9 @@ export const addLikedSong = async (req, res) => {
 };
 
 export const deleteLikedSong = async (req, res) => {
-  const deletedSong = await songService.deleteLikedSong(req.params);
+  const { id } = req.params;
+
+  const deletedSong = await songService.deleteLikedSong(id);
 
   res.status(204).json({ song: deletedSong });
 };
@@ -34,7 +36,9 @@ export const getLikedSongs = async (req, res) => {
 };
 
 export const getSongDetails = async (req, res) => {
-  const song = await songService.getSongDetails(req.params);
+  const { id } = req.params;
+
+  const song = await songService.getSongDetails(id);
 
   res.status(StatusCodes.OK).json({ song });
 };
