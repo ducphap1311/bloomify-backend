@@ -12,7 +12,6 @@ const searchSongs = async (songName) => {
   const songs = search.results.filter((v) => v.type === "Video");
 
   const results = songs.map((v) => ({
-    _id: v.id,
     videoId: v.id,
     title: v.title?.text ?? "",
     author: v.author?.name ?? "",
@@ -21,28 +20,6 @@ const searchSongs = async (songName) => {
   }));
 
   return results;
-};
-
-const addLikedSong = async (reqBody) => {
-  const newLikedSong = await Song.create(reqBody);
-
-  return newLikedSong;
-};
-
-const deleteLikedSong = async (songId) => {
-  const deletedSong = await Song.findByIdAndDelete({ _id: songId });
-
-  if (!deletedSong) {
-    throw new BadRequest("Song does not exist");
-  }
-
-  return deletedSong;
-};
-
-const getLikedSongsList = async () => {
-  const likedSongs = await Song.find();
-
-  return likedSongs;
 };
 
 const getSongDetails = async (songId) => {
@@ -54,10 +31,21 @@ const getSongDetails = async (songId) => {
   return song;
 };
 
-export {
-  searchSongs,
-  addLikedSong,
-  deleteLikedSong,
-  getLikedSongsList,
-  getSongDetails,
+const ensureSong = async (track) => {
+  const { videoId, title, author, thumbnail, duration } = track ?? {};
+
+  if (!videoId) throw new BadRequest("videoid is required");
+
+  const existing = await Song.findOne({ videoId });
+  if (existing) return existing;
+
+  try {
+    return await Song.create({ videoId, title, author, thumbnail, duration });
+  } catch (error) {
+    if (error.code === 11000) return Song.findOne({ videoId });
+
+    throw error;
+  }
 };
+
+export { searchSongs, getSongDetails, ensureSong };

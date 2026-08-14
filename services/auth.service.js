@@ -1,6 +1,6 @@
 // models
 import User from "../models/user.model.js";
-import RefreshToken from "../models/refreshToken.model.js";
+import RefreshToken from "../models/refresh-token.js";
 // errors
 import { Unauthenticated } from "../errors/index.js";
 // utils

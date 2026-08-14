@@ -1,21 +1,20 @@
 // libs
+import "dotenv/config";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
 import { fileURLToPath } from "url";
 import cookieParser from "cookie-parser";
 // routes
 import songRouter from "./routes/song.route.js";
 import authRouter from "./routes/auth.route.js";
-// errors
-import notFound from "./errors/notFound.js";
+import likedSongRouter from "./routes/liked-song.route.js";
 // middlewares
 import { errorHandler } from "./middlewares/error-handler.js";
+import notFound from "./middlewares/not-found.js";
 // others
 import connectDB from "./config/db.js";
 
 const app = express();
-dotenv.config();
 
 app.use(cookieParser());
 app.use(
@@ -40,6 +39,7 @@ app.use(async (req, res, next) => {
 
 app.use("/api/v1/songs", songRouter);
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/liked-songs", likedSongRouter);
 
 app.use(notFound);
 app.use(errorHandler);

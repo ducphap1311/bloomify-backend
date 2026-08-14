@@ -26,11 +26,6 @@ const songSchema = new Schema(
       type: String,
       required: true,
     },
-    isLiked: {
-      type: Boolean,
-      required: false,
-      default: true,
-    },
   },
   {
     timestamps: true,

@@ -17,6 +17,13 @@ export const errorHandler = (err, req, res, _next) => {
     return res.status(StatusCodes.BAD_REQUEST).json(handleValidatorError(err));
   }
 
+  if (err.name === "CastError") {
+    return res.status(StatusCodes.BAD_REQUEST).json({
+      status: "error",
+      errors: `${err.value} is not a valid id`,
+    });
+  }
+
   const dupErr =
     err.code === 11000 ? err : err.cause?.code === 11000 ? err.cause : null;
   if (dupErr) {
