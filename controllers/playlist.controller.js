@@ -20,3 +20,31 @@ export const getPlaylists = async (req, res) => {
 
   res.status(StatusCodes.OK).json({ playlists });
 };
+
+export const getPlaylistDetails = async (req, res) => {
+  const { id } = req.params;
+
+  const playlist = await playlistService.getPlaylistDetails(id, req.user.sub);
+
+  res.status(StatusCodes.OK).json({ playlist });
+};
+
+export const addSongToPlaylist = async (req, res) => {
+  const { id } = req.params;
+
+  const song = await playlistService.addSongToPlaylist(
+    id,
+    req.user.sub,
+    req.body,
+  );
+
+  res.status(StatusCodes.CREATED).json({ song });
+};
+
+export const removeSongFromPlaylist = async (req, res) => {
+  const { id, songId } = req.params;
+
+  await playlistService.removeSongFromPlaylist(id, req.user.sub, songId);
+
+  res.sendStatus(StatusCodes.NO_CONTENT);
+};

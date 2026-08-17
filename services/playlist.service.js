@@ -1,7 +1,18 @@
+// services
+import * as songService from "../services/song.service.js";
 // models
 import Playlist from "../models/playlist.model.js";
+import PlaylistSong from "../models/playlist-song.model.js";
 // errors
-import { Conflict } from "../errors/index.js";
+import { Conflict, NotFound } from "../errors/index.js";
+
+const getOwnedPlaylist = async (playlistId, ownerId) => {
+  const playlist = await Playlist.findOne({ _id: playlistId, ownerId });
+
+  if (!playlist) throw new NotFound("Playlist not found");
+
+  return playlist;
+};
 
 const createPlaylist = async (ownerId, { name, description }) => {
   try {
@@ -10,10 +21,85 @@ const createPlaylist = async (ownerId, { name, description }) => {
     if (error.code === 11000) {
       throw new Conflict("You already have a playlist with this name");
     }
+
+    throw error;
   }
 };
 
-const getPlaylists = async (ownerId) =>
-  Playlist.find({ ownerId }).sort({ createdAt: -1 }).lean();
+const getPlaylists = async (ownerId) => {
+  const playlists = await Playlist.find({ ownerId })
+    .sort({ createdAt: -1 })
+    .lean();
 
-export { createPlaylist, getPlaylists };
+  if (!playlists.length) return [];
+
+  const counts = await PlaylistSong.aggregate([
+    { $match: { playlistId: { $in: playlists.map((p) => p._id) } } },
+    { $group: { _id: "$playlistId", total: { $sum: 1 } } },
+  ]);
+
+  const countByPlaylistId = new Map(
+    counts.map((c) => [String(c._id), c.total]),
+  );
+
+  return playlists.map((p) => ({
+    ...p,
+    songCount: countByPlaylistId.get(String(p._id)) ?? 0,
+  }));
+};
+
+const getPlaylistDetails = async (playlistId, ownerId) => {
+  const playlist = await getOwnedPlaylist(playlistId, ownerId);
+
+  const items = await PlaylistSong.find({ playlistId })
+    .sort({ position: 1, _id: 1 })
+    .populate("songId")
+    .lean();
+
+  const songs = items
+    .filter((item) => item.songId)
+    .map((item) => ({ ...item.songId, position: item.position }));
+
+  return { ...playlist.toObject(), songs, songCount: songs.length };
+};
+
+const addSongToPlaylist = async (playlistId, ownerId, track) => {
+  await getOwnedPlaylist(playlistId, ownerId);
+
+  const song = await songService.ensureSong(track);
+
+  const last = await PlaylistSong.find({ playlistId })
+    .sort({ position: -1 })
+    .select("position")
+    .lean();
+
+  const position = (last?.position ?? -1) + 1;
+
+  try {
+    await PlaylistSong.create({ playlistId, songId: song._id, position });
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new Conflict("Song is already in this playlist");
+    }
+
+    throw error;
+  }
+
+  return { ...song.toObject(), position };
+};
+
+const removeSongFromPlaylist = async (playlistId, ownerId, songId) => {
+  await getOwnedPlaylist(playlistId, ownerId);
+
+  const removed = await PlaylistSong.findOneAndDelete({ playlistId, songId });
+
+  if (!removed) throw new NotFound("Song is not in this playlist");
+};
+
+export {
+  createPlaylist,
+  getPlaylists,
+  getPlaylistDetails,
+  addSongToPlaylist,
+  removeSongFromPlaylist,
+};

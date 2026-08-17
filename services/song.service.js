@@ -34,7 +34,7 @@ const getSongDetails = async (songId) => {
 const ensureSong = async (track) => {
   const { videoId, title, author, thumbnail, duration } = track ?? {};
 
-  if (!videoId) throw new BadRequest("videoid is required");
+  if (!videoId) throw new BadRequest("video id is required");
 
   const existing = await Song.findOne({ videoId });
   if (existing) return existing;
