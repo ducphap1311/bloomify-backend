@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import songRouter from "./routes/song.route.js";
 import authRouter from "./routes/auth.route.js";
 import likedSongRouter from "./routes/liked-song.route.js";
+import playlistRouter from "./routes/playlist.route.js";
 // middlewares
 import { errorHandler } from "./middlewares/error-handler.js";
 import notFound from "./middlewares/not-found.js";
@@ -40,6 +41,7 @@ app.use(async (req, res, next) => {
 app.use("/api/v1/songs", songRouter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/liked-songs", likedSongRouter);
+app.use("/api/v1/playlists", playlistRouter);
 
 app.use(notFound);
 app.use(errorHandler);

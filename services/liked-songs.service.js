@@ -10,7 +10,7 @@ const likeSong = async (userId, track) => {
   try {
     await LikedSong.create({ userId, songId: song._id });
   } catch (error) {
-    if (error.code !== 1100) throw error;
+    if (error.code !== 11000) throw error;
   }
 
   return song;
