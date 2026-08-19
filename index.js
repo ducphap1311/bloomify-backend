@@ -38,8 +38,8 @@ app.use(async (req, res, next) => {
   }
 });
 
-app.use("/api/v1/songs", songRouter);
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/songs", songRouter);
 app.use("/api/v1/liked-songs", likedSongRouter);
 app.use("/api/v1/playlists", playlistRouter);
 
