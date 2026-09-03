@@ -96,10 +96,19 @@ const removeSongFromPlaylist = async (playlistId, ownerId, songId) => {
   if (!removed) throw new NotFound("Song is not in this playlist");
 };
 
+const deletePlaylist = async (playlistId, ownerId) => {
+  const playlist = await getOwnedPlaylist(playlistId, ownerId);
+
+  await PlaylistSong.deleteMany({ playlistId: playlist._id });
+
+  await playlist.deleteOne();
+};
+
 export {
   createPlaylist,
   getPlaylists,
   getPlaylistDetails,
   addSongToPlaylist,
   removeSongFromPlaylist,
+  deletePlaylist,
 };

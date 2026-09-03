@@ -48,3 +48,11 @@ export const removeSongFromPlaylist = async (req, res) => {
 
   res.sendStatus(StatusCodes.NO_CONTENT);
 };
+
+export const deletePlaylist = async (req, res) => {
+  const { id } = req.params;
+
+  await playlistService.deletePlaylist(id, req.user.sub);
+
+  res.sendStatus(StatusCodes.NO_CONTENT);
+};
