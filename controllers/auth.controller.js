@@ -6,6 +6,7 @@ import User from "../models/user.model.js";
 import { BadRequest, Unauthenticated } from "../errors/index.js";
 // services
 import * as authService from "../services/auth.service.js";
+import * as passwordResetService from "../services/password-reset.service.js";
 // utils
 import { clearRefreshCookie, setRefreshCookie } from "../utils/auth.js";
 // others
@@ -62,4 +63,30 @@ export const signOut = async (req, res) => {
 
   clearRefreshCookie(res);
   return res.json({ msg: "Logged out" });
+};
+
+export const forgotPassword = async (req, res) => {
+  const { email } = req.body;
+
+  await passwordResetService.requestPasswordReset(email);
+
+  res.status(StatusCodes.OK).json({
+    msg: "If that email exists, an OTP has been sent",
+  });
+};
+
+export const verifyResetOtp = async (req, res) => {
+  const { email, otp } = req.body;
+
+  const resetToken = await passwordResetService.verifyOtp(email, otp);
+
+  res.status(StatusCodes.OK).json({ resetToken });
+};
+
+export const resetPassword = async (req, res) => {
+  const { resetToken, password } = req.body;
+
+  await passwordResetService.resetPassword(resetToken, password);
+
+  res.status(StatusCodes.OK).json({ msg: "Password has been reset" });
 };

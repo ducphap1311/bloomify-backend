@@ -1,3 +1,6 @@
+// libs
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 // models
 import User from "../models/user.model.js";
 import RefreshToken from "../models/refresh-token.js";
@@ -8,16 +11,33 @@ import { generateRefreshToken, hashToken } from "../utils/auth.js";
 // others
 import { REFRESH_TTL_MS, SESSION_TTL_MS } from "../constants/index.js";
 
+const comparePassword = async (password, userPassword) => {
+  const isPasswordCorrect = await bcrypt.compare(password, userPassword);
+  return isPasswordCorrect;
+};
+
+const createJWT = (userId, email) => {
+  const token = jwt.sign(
+    { sub: userId, email: email },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "2m",
+    },
+  );
+
+  return token;
+};
+
 const signInUser = async ({ email, password }) => {
   const user = await User.findOne({ email: email });
 
   if (!user) throw new Unauthenticated("Invalid credentials");
 
-  const isPasswordCorrect = await user.comparePassword(password);
+  const isPasswordCorrect = await comparePassword(password, user.password);
 
   if (!isPasswordCorrect) throw new Unauthenticated("Password is incorrect");
 
-  const accessToken = user.createJWT();
+  const accessToken = await createJWT(user._id, user.email);
   const refreshRaw = await issueRefreshToken(user._id);
 
   return { accessToken, refreshRaw };
@@ -25,7 +45,6 @@ const signInUser = async ({ email, password }) => {
 
 const rotateRefreshToken = async (rawOldToken) => {
   const oldHash = hashToken(rawOldToken);
-
   const stored = await RefreshToken.findOne({ tokenHash: oldHash });
 
   if (!stored) throw new Unauthenticated("Invalid refresh token");
@@ -42,7 +61,6 @@ const rotateRefreshToken = async (rawOldToken) => {
   }
 
   if (stored.expiredAt < new Date()) throw new Unauthenticated("Token expired");
-
   if (stored.sessionExpiresAt < new Date(Date.now())) {
     stored.revokedAt = new Date();
     await stored.save();
@@ -71,7 +89,7 @@ const rotateRefreshToken = async (rawOldToken) => {
     throw new Unauthenticated("User not found");
   }
 
-  const accessToken = user.createJWT();
+  const accessToken = createJWT(user._id, user.email);
 
   return { user, newRaw, accessToken };
 };

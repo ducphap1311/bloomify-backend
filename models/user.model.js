@@ -1,7 +1,6 @@
 // libs
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 
 const { Schema } = mongoose;
 
@@ -42,26 +41,11 @@ const userSchema = new Schema({
 });
 
 userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
+
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
 });
-
-userSchema.methods.comparePassword = async function (password) {
-  const isPasswordCorrect = await bcrypt.compare(password, this.password);
-  return isPasswordCorrect;
-};
-
-userSchema.methods.createJWT = function () {
-  const token = jwt.sign(
-    { sub: this._id, email: this.email },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: "30m",
-    },
-  );
-
-  return token;
-};
 
 const User = mongoose.model("User", userSchema);
 
