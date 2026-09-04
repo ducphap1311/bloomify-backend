@@ -3,12 +3,21 @@ import * as songService from "./song.service.js";
 // models
 import LikedSong from "../models/liked-song.model.js";
 import Song from "../models/song.model.js";
+// errors
+import { BadRequest } from "../errors/bad-request.js";
 
 const likeSong = async (userId, track) => {
   const song = await songService.ensureSong(track);
 
+  const first = await LikedSong.findOne({ userId })
+    .sort({ position: 1 })
+    .select("position")
+    .lean();
+
+  const position = (first?.position ?? 1) - 1;
+
   try {
-    await LikedSong.create({ userId, songId: song._id });
+    await LikedSong.create({ userId, songId: song._id, position });
   } catch (error) {
     if (error.code !== 11000) throw error;
   }
@@ -77,4 +86,41 @@ const attachLikedFlag = async (userId, tracks) => {
   });
 };
 
-export { likeSong, unlikeSong, getLikedSongs, attachLikedFlag };
+const reorderLikedSongs = async (userId, songIds) => {
+  if (!Array.isArray(songIds) || !songIds.length) {
+    throw new BadRequest("songIds must be a non-empty array");
+  }
+
+  const incoming = songIds.map(String);
+
+  if (new Set(incoming).size !== incoming.length) {
+    throw new BadRequest("songIds contains duplicates");
+  }
+
+  const current = await LikedSong.find({ userId }).select("songId").lean();
+  const currentIds = new Set(current.map((item) => String(item.songId)));
+
+  if (
+    incoming.length !== currentIds.size ||
+    incoming.some((id) => !currentIds.has(id))
+  ) {
+    throw new BadRequest("songIds must contain exactly your liked songs");
+  }
+
+  await LikedSong.bulkWrite(
+    incoming.map((songId, index) => ({
+      updateOne: {
+        filter: { userId, songId },
+        update: { $set: { position: index } },
+      },
+    })),
+  );
+};
+
+export {
+  likeSong,
+  unlikeSong,
+  getLikedSongs,
+  attachLikedFlag,
+  reorderLikedSongs,
+};

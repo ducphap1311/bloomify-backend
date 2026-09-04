@@ -29,3 +29,11 @@ export const getLikedSongs = async (req, res) => {
 
   res.status(200).json(likedSongs);
 };
+
+export const reorderLikedSongs = async (req, res) => {
+  const { songIds } = req.body;
+
+  await likedSongService.reorderLikedSongs(req.user.sub, songIds);
+
+  res.sendStatus(StatusCodes.NO_CONTENT);
+};

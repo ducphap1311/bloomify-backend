@@ -16,6 +16,10 @@ const likedSongSchema = new Schema(
       required: true,
       index: true,
     },
+    position: {
+      type: Number,
+      required: true,
+    },
   },
   {
     timestamps: true,
@@ -23,6 +27,7 @@ const likedSongSchema = new Schema(
 );
 
 likedSongSchema.index({ userId: 1, songId: 1 }, { unique: true });
+likedSongSchema.index({ userId: 1, position: 1 });
 likedSongSchema.index({ userId: 1, createdAt: -1 });
 
 const LikedSong = mongoose.model("LikedSong", likedSongSchema);
