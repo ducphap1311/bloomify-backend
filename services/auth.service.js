@@ -21,7 +21,7 @@ const createJWT = (userId, email) => {
     { sub: userId, email: email },
     process.env.JWT_SECRET,
     {
-      expiresIn: "2m",
+      expiresIn: "15m",
     },
   );
 

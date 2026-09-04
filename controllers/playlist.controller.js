@@ -56,3 +56,12 @@ export const deletePlaylist = async (req, res) => {
 
   res.sendStatus(StatusCodes.NO_CONTENT);
 };
+
+export const reorderPlaylistSongs = async (req, res) => {
+  const { id } = req.params;
+  const { songIds } = req.body;
+
+  await playlistService.reorderPlaylistSongs(id, req.user.sub, songIds);
+
+  res.sendStatus(StatusCodes.NO_CONTENT);
+};

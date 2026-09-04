@@ -4,7 +4,7 @@ import * as songService from "../services/song.service.js";
 import Playlist from "../models/playlist.model.js";
 import PlaylistSong from "../models/playlist-song.model.js";
 // errors
-import { Conflict, NotFound } from "../errors/index.js";
+import { BadRequest, Conflict, NotFound } from "../errors/index.js";
 
 const getOwnedPlaylist = async (playlistId, ownerId) => {
   const playlist = await Playlist.findOne({ _id: playlistId, ownerId });
@@ -68,7 +68,7 @@ const addSongToPlaylist = async (playlistId, ownerId, track) => {
 
   const song = await songService.ensureSong(track);
 
-  const last = await PlaylistSong.find({ playlistId })
+  const last = await PlaylistSong.findOne({ playlistId })
     .sort({ position: -1 })
     .select("position")
     .lean();
@@ -104,6 +104,43 @@ const deletePlaylist = async (playlistId, ownerId) => {
   await playlist.deleteOne();
 };
 
+const reorderPlaylistSongs = async (playlistId, ownerId, songIds) => {
+  await getOwnedPlaylist(playlistId, ownerId);
+
+  if (!Array.isArray(songIds) || !songIds.length) {
+    throw new BadRequest("songIds must be a non-empty array");
+  }
+
+  const incoming = songIds.map(String);
+
+  if (new Set(incoming).size !== incoming.length) {
+    throw new BadRequest("songIds contains duplicates");
+  }
+
+  const current = await PlaylistSong.find({ playlistId })
+    .select("songId")
+    .lean();
+  const currentIds = new Set(current.map((item) => String(item.songId)));
+
+  if (
+    incoming.length !== currentIds.size ||
+    incoming.some((id) => !currentIds.has(id))
+  ) {
+    throw new BadRequest(
+      "songIds must contain exactly the songs currently in this playlist",
+    );
+  }
+
+  await PlaylistSong.bulkWrite(
+    incoming.map((songId, index) => ({
+      updateOne: {
+        filter: { playlistId, songId },
+        update: { $set: { position: index } },
+      },
+    })),
+  );
+};
+
 export {
   createPlaylist,
   getPlaylists,
@@ -111,4 +148,5 @@ export {
   addSongToPlaylist,
   removeSongFromPlaylist,
   deletePlaylist,
+  reorderPlaylistSongs,
 };
