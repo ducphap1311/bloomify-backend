@@ -5,6 +5,8 @@ import LikedSong from "../models/liked-song.model.js";
 import Song from "../models/song.model.js";
 // errors
 import { BadRequest } from "../errors/bad-request.js";
+// utils
+import { filterSongsByKeyword } from "../utils/index.js";
 
 const likeSong = async (userId, track) => {
   const song = await songService.ensureSong(track);
@@ -29,28 +31,19 @@ const unlikeSong = async (userId, songId) => {
   await LikedSong.findOneAndDelete({ userId, songId });
 };
 
-const getLikedSongs = async (userId, { page = 1, limit = 50 } = {}) => {
-  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
-  const safePage = Math.max(Number(page) || 1, 1);
+const getLikedSongs = async (userId, { q } = {}) => {
+  const items = await LikedSong.find({ userId })
+    .sort({ position: 1, _id: -1 })
+    .populate("songId")
+    .lean();
 
-  const [items, total] = await Promise.all([
-    LikedSong.find({ userId })
-      .sort({ createdAt: -1 })
-      .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit)
-      .populate("songId")
-      .lean(),
-    LikedSong.countDocuments({ userId }),
-  ]);
+  const allSongs = items
+    .filter((item) => item.songId)
+    .map((item) => ({ ...item.songId, likedAt: item.createdAt }));
 
-  return {
-    total,
-    page: safePage,
-    limit: safeLimit,
-    songs: items
-      .filter((item) => item.songId)
-      .map((item) => ({ ...item.songId, likedAt: item.createdAt })),
-  };
+  const songs = filterSongsByKeyword(allSongs, q);
+
+  return { total: songs.length, songs };
 };
 
 const attachLikedFlag = async (userId, tracks) => {

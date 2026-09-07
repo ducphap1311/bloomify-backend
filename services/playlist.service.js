@@ -5,6 +5,8 @@ import Playlist from "../models/playlist.model.js";
 import PlaylistSong from "../models/playlist-song.model.js";
 // errors
 import { BadRequest, Conflict, NotFound } from "../errors/index.js";
+// utils
+import { filterSongsByKeyword } from "../utils/index.js";
 
 const getOwnedPlaylist = async (playlistId, ownerId) => {
   const playlist = await Playlist.findOne({ _id: playlistId, ownerId });
@@ -48,7 +50,7 @@ const getPlaylists = async (ownerId) => {
   }));
 };
 
-const getPlaylistDetails = async (playlistId, ownerId) => {
+const getPlaylistDetails = async (playlistId, ownerId, { q } = {}) => {
   const playlist = await getOwnedPlaylist(playlistId, ownerId);
 
   const items = await PlaylistSong.find({ playlistId })
@@ -56,11 +58,15 @@ const getPlaylistDetails = async (playlistId, ownerId) => {
     .populate("songId")
     .lean();
 
-  const songs = items
+  const allSongs = items
     .filter((item) => item.songId)
     .map((item) => ({ ...item.songId, position: item.position }));
 
-  return { ...playlist.toObject(), songs, songCount: songs.length };
+  return {
+    ...playlist.toObject(),
+    songs: filterSongsByKeyword(allSongs, q),
+    songCount: allSongs.length,
+  };
 };
 
 const addSongToPlaylist = async (playlistId, ownerId, track) => {

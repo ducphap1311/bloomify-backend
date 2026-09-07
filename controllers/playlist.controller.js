@@ -23,8 +23,11 @@ export const getPlaylists = async (req, res) => {
 
 export const getPlaylistDetails = async (req, res) => {
   const { id } = req.params;
+  const { q } = req.query;
 
-  const playlist = await playlistService.getPlaylistDetails(id, req.user.sub);
+  const playlist = await playlistService.getPlaylistDetails(id, req.user.sub, {
+    q,
+  });
 
   res.status(StatusCodes.OK).json({ playlist });
 };

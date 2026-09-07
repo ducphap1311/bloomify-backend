@@ -19,15 +19,11 @@ export const unlikeSong = async (req, res) => {
 };
 
 export const getLikedSongs = async (req, res) => {
-  const { page, limit } = req.query;
-  const userId = req.user.sub;
+  const { q } = req.query;
 
-  const likedSongs = await likedSongService.getLikedSongs(userId, {
-    page,
-    limit,
-  });
+  const likedSongs = await likedSongService.getLikedSongs(req.user.sub, { q });
 
-  res.status(200).json(likedSongs);
+  res.status(StatusCodes.OK).json(likedSongs);
 };
 
 export const reorderLikedSongs = async (req, res) => {

@@ -11,3 +11,15 @@ export const getInntertubePromise = () => {
 
   return innertubePromise;
 };
+
+export const filterSongsByKeyword = (songs, q) => {
+  const keyword = q?.trim().toLowerCase();
+
+  if (!keyword) return songs;
+
+  return songs.filter(
+    (song) =>
+      song.title.toLowerCase().includes(keyword) ||
+      song.author.toLowerCase().includes(keyword),
+  );
+};
