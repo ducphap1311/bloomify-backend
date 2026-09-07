@@ -15,30 +15,41 @@ const isValidPassword = (password) => {
   return passwordRegex.test(password);
 };
 
-const userSchema = new Schema({
-  username: {
-    type: String,
-    required: [true, "User name is required"],
-  },
-  email: {
-    type: String,
-    required: [true, "Email is required"],
-    trim: true,
-    lowercase: true,
-    unique: [true, "Email is unique"],
-    validate: [validateEmail, "Email address is invalid"],
-  },
-  password: {
-    type: String,
-    trim: true,
-    minLength: [8, "Password must be at least 8 characters"],
-    validate: {
-      validator: isValidPassword,
-      message:
-        "Password contains at least 8 characters, including 1 number, 1 uppercase, 1 lowercase,  1 special character",
+const userSchema = new Schema(
+  {
+    username: {
+      type: String,
+      required: [true, "User name is required"],
+      trim: true,
+      maxlength: [50, "Username must be at most 50 characters"],
+    },
+    email: {
+      type: String,
+      required: [true, "Email is required"],
+      trim: true,
+      lowercase: true,
+      unique: [true, "Email is unique"],
+      validate: [validateEmail, "Email address is invalid"],
+    },
+    password: {
+      type: String,
+      trim: true,
+      minLength: [8, "Password must be at least 8 characters"],
+      validate: {
+        validator: isValidPassword,
+        message:
+          "Password contains at least 8 characters, including 1 number, 1 uppercase, 1 lowercase,  1 special character",
+      },
+    },
+    avatarUrl: {
+      type: String,
+      default: null,
     },
   },
-});
+  {
+    timestamps: true,
+  },
+);
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;

@@ -16,3 +16,4 @@ export const RESET_TOKEN_TTL_MS = 10 * 60 * 1000;
 
 export const HISTORY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 export const HISTORY_PAGE_SIZE = 25;
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;

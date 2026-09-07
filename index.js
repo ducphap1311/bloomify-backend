@@ -10,6 +10,7 @@ import authRouter from "./routes/auth.route.js";
 import likedSongRouter from "./routes/liked-song.route.js";
 import playlistRouter from "./routes/playlist.route.js";
 import historyRouter from "./routes/history.route.js";
+import userRouter from "./routes/user.route.js";
 // middlewares
 import { errorHandler } from "./middlewares/error-handler.js";
 import notFound from "./middlewares/not-found.js";
@@ -44,6 +45,7 @@ app.use("/api/v1/songs", songRouter);
 app.use("/api/v1/liked-songs", likedSongRouter);
 app.use("/api/v1/playlists", playlistRouter);
 app.use("/api/v1/history", historyRouter);
+app.use("/api/v1/users", userRouter);
 
 app.use(notFound);
 app.use(errorHandler);

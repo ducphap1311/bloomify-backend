@@ -16,17 +16,10 @@ const comparePassword = async (password, userPassword) => {
   return isPasswordCorrect;
 };
 
-const createJWT = (userId, email) => {
-  const token = jwt.sign(
-    { sub: userId, email: email },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: "15m",
-    },
-  );
-
-  return token;
-};
+const createJWT = ({ _id, email, username }) =>
+  jwt.sign({ sub: _id, email, username }, process.env.JWT_SECRET, {
+    expiresIn: "15m",
+  });
 
 const signInUser = async ({ email, password }) => {
   const user = await User.findOne({ email: email });
@@ -37,7 +30,7 @@ const signInUser = async ({ email, password }) => {
 
   if (!isPasswordCorrect) throw new Unauthenticated("Password is incorrect");
 
-  const accessToken = await createJWT(user._id, user.email);
+  const accessToken = createJWT(user);
   const refreshRaw = await issueRefreshToken(user._id);
 
   return { accessToken, refreshRaw };
@@ -89,7 +82,7 @@ const rotateRefreshToken = async (rawOldToken) => {
     throw new Unauthenticated("User not found");
   }
 
-  const accessToken = createJWT(user._id, user.email);
+  const accessToken = createJWT(user);
 
   return { user, newRaw, accessToken };
 };
@@ -118,6 +111,7 @@ const issueRefreshToken = async (userId) => {
 };
 
 export {
+  createJWT,
   signInUser,
   issueRefreshToken,
   revokeRefreshToken,

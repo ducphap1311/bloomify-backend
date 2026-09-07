@@ -24,13 +24,27 @@ export const errorHandler = (err, req, res, _next) => {
     });
   }
 
+  if (err.name === "MulterError") {
+    return res.status(StatusCodes.BAD_REQUEST).json({
+      msg:
+        err.code === "LIMIT_FILE_SIZE"
+          ? "Image must be 2MB or smaller"
+          : `Upload error: ${err.message}`,
+    });
+  }
+
   const dupErr =
     err.code === 11000 ? err : err.cause?.code === 11000 ? err.cause : null;
   if (dupErr) {
     return res.status(StatusCodes.BAD_REQUEST).json(handleUniqueError(dupErr));
   }
 
-  res
-    .status(StatusCodes.INTERNAL_SERVER_ERROR)
-    .json({ msg: "Something went wrong, try later!", err });
+  // Loi 500 phai duoc log lai, khong thi khong bao gio debug duoc tren production
+  console.error(`[${req.method} ${req.originalUrl}]`, err);
+
+  res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+    msg: "Something went wrong, try later!",
+    // chi tiet loi chi tra ve khi dev - tren production no lam lo noi bo
+    ...(process.env.NODE_ENV !== "production" && { err }),
+  });
 };
