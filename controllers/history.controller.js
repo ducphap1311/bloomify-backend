@@ -16,3 +16,9 @@ export const getHistory = async (req, res) => {
 
   res.status(StatusCodes.OK).json(history);
 };
+
+export const clearHistory = async (req, res) => {
+  await historyService.clearHistory(req.user.sub);
+
+  res.sendStatus(StatusCodes.NO_CONTENT);
+};

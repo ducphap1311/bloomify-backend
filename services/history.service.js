@@ -37,4 +37,8 @@ const getHistory = async (userId, { limit = 10 } = {}) => {
   return { songs: await attachLikedFlagBySongId(userId, songs) };
 };
 
-export { recordPlay, getHistory };
+const clearHistory = async (userId) => {
+  await History.deleteMany({ userId });
+};
+
+export { recordPlay, getHistory, clearHistory };
