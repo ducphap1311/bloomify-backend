@@ -3,6 +3,8 @@ import History from "../models/history.model.js";
 // services
 import { ensureSong } from "./song.service.js";
 import { attachLikedFlagBySongId } from "./liked-songs.service.js";
+// others
+import { HISTORY_PAGE_SIZE, HISTORY_WINDOW_MS } from "../constants/index.js";
 
 const recordPlay = async (userId, track) => {
   const song = await ensureSong(track);
@@ -17,14 +19,30 @@ const recordPlay = async (userId, track) => {
   );
 };
 
-const getHistory = async (userId, { limit = 10 } = {}) => {
-  const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 50);
+const getHistory = async (
+  userId,
+  { page = 1, limit = HISTORY_PAGE_SIZE } = {},
+) => {
+  const safeLimit = Math.min(
+    Math.max(Number(limit) || HISTORY_PAGE_SIZE, 1),
+    50,
+  );
+  const safePage = Math.max(Number(page) || 1, 1);
 
-  const items = await History.find({ userId })
-    .sort({ playedAt: -1 })
-    .limit(safeLimit)
-    .populate("songId")
-    .lean();
+  const filter = {
+    userId,
+    playedAt: { $gte: new Date(Date.now() - HISTORY_WINDOW_MS) },
+  };
+
+  const [items, total] = await Promise.all([
+    History.find(filter)
+      .sort({ playedAt: -1 })
+      .skip((safePage - 1) * safeLimit)
+      .limit(safeLimit)
+      .populate("songId")
+      .lean(),
+    History.countDocuments(filter),
+  ]);
 
   const songs = items
     .filter((item) => item.songId)
@@ -34,7 +52,13 @@ const getHistory = async (userId, { limit = 10 } = {}) => {
       playCount: item.playCount,
     }));
 
-  return { songs: await attachLikedFlagBySongId(userId, songs) };
+  return {
+    total,
+    page: safePage,
+    limit: safeLimit,
+    hasMore: safePage * safeLimit < total,
+    songs: await attachLikedFlagBySongId(userId, songs),
+  };
 };
 
 const clearHistory = async (userId) => {
