@@ -111,6 +111,7 @@ const issueRefreshToken = async (userId) => {
 };
 
 export {
+  comparePassword,
   createJWT,
   signInUser,
   issueRefreshToken,

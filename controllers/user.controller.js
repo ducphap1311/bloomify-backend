@@ -2,6 +2,8 @@
 import { StatusCodes } from "http-status-codes";
 // services
 import * as userService from "../services/user.service.js";
+// others
+import { REFRESH_COOKIE } from "../constants/index.js";
 
 export const getMe = async (req, res) => {
   const user = await userService.getMe(req.user.sub);
@@ -23,4 +25,16 @@ export const updateAvatar = async (req, res) => {
   const user = await userService.updateAvatar(req.user.sub, req.file);
 
   res.status(StatusCodes.OK).json({ user });
+};
+
+export const changePassword = async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+
+  await userService.changePassword(
+    req.user.sub,
+    { currentPassword, newPassword },
+    req.cookies[REFRESH_COOKIE],
+  );
+
+  res.status(StatusCodes.OK).json({ msg: "Password has been changed" });
 };

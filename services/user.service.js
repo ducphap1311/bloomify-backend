@@ -1,10 +1,12 @@
 // models
 import User from "../models/user.model.js";
+import RefreshToken from "../models/refresh-token.js";
 // services
-import { createJWT } from "./auth.service.js";
+import { comparePassword, createJWT } from "./auth.service.js";
 // errors
-import { BadRequest, NotFound } from "../errors/index.js";
+import { BadRequest, NotFound, Unauthenticated } from "../errors/index.js";
 // utils
+import { hashToken } from "../utils/auth.js";
 import { isImageBuffer, uploadAvatar } from "../utils/upload.js";
 
 const toProfile = (user) => ({
@@ -55,4 +57,45 @@ const updateAvatar = async (userId, file) => {
   return toProfile(user);
 };
 
-export { getMe, updateProfile, updateAvatar };
+const changePassword = async (
+  userId,
+  { currentPassword, newPassword },
+  keepRefreshRaw,
+) => {
+  if (!currentPassword || !newPassword) {
+    throw new BadRequest("Current password and new password are required");
+  }
+
+  if (currentPassword === newPassword) {
+    throw new BadRequest(
+      "New password must be different from current password",
+    );
+  }
+
+  const user = await User.findById(userId);
+
+  if (!user) throw new NotFound("User not found");
+
+  const isCurrentCorrect = await comparePassword(
+    currentPassword,
+    user.password,
+  );
+
+  if (!isCurrentCorrect) {
+    throw new Unauthenticated("Current password is incorrect");
+  }
+
+  user.password = newPassword;
+  await user.save();
+
+  await RefreshToken.updateMany(
+    {
+      userId: user._id,
+      revokedAt: null,
+      ...(keepRefreshRaw && { tokenHash: { $ne: hashToken(keepRefreshRaw) } }),
+    },
+    { revokedAt: new Date() },
+  );
+};
+
+export { getMe, updateProfile, updateAvatar, changePassword };
