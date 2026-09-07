@@ -110,10 +110,29 @@ const reorderLikedSongs = async (userId, songIds) => {
   );
 };
 
+const attachLikedFlagBySongId = async (userId, songs) => {
+  if (!songs.length) return songs;
+
+  const liked = await LikedSong.find({
+    userId,
+    songId: { $in: songs.map((song) => song._id) },
+  })
+    .select("songId")
+    .lean();
+
+  const likedIds = new Set(liked.map((item) => String(item.songId)));
+
+  return songs.map((song) => ({
+    ...song,
+    isLiked: likedIds.has(String(song._id)),
+  }));
+};
+
 export {
   likeSong,
   unlikeSong,
   getLikedSongs,
   attachLikedFlag,
   reorderLikedSongs,
+  attachLikedFlagBySongId,
 };
