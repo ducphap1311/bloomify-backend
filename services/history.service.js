@@ -1,8 +1,13 @@
+// libs
+import mongoose from "mongoose";
 // models
 import History from "../models/history.model.js";
+import Song from "../models/song.model.js";
 // services
 import { ensureSong } from "./song.service.js";
 import { attachLikedFlagBySongId } from "./liked-songs.service.js";
+// utils
+import { escapeRegex } from "../utils/index.js";
 // others
 import { HISTORY_PAGE_SIZE, HISTORY_WINDOW_MS } from "../constants/index.js";
 
@@ -21,36 +26,62 @@ const recordPlay = async (userId, track) => {
 
 const getHistory = async (
   userId,
-  { page = 1, limit = HISTORY_PAGE_SIZE } = {},
+  { page = 1, limit = HISTORY_PAGE_SIZE, q } = {},
 ) => {
   const safeLimit = Math.min(
     Math.max(Number(limit) || HISTORY_PAGE_SIZE, 1),
     50,
   );
   const safePage = Math.max(Number(page) || 1, 1);
+  const keyword = q?.trim();
 
-  const filter = {
-    userId,
-    playedAt: { $gte: new Date(Date.now() - HISTORY_WINDOW_MS) },
-  };
+  const pipeline = [
+    {
+      // aggregate KHONG tu cast string sang ObjectId nhu find()
+      $match: {
+        userId: new mongoose.Types.ObjectId(userId),
+        playedAt: { $gte: new Date(Date.now() - HISTORY_WINDOW_MS) },
+      },
+    },
+    // sort truoc $lookup de con dung duoc index { userId: 1, playedAt: -1 }
+    { $sort: { playedAt: -1 } },
+    {
+      $lookup: {
+        from: Song.collection.name,
+        localField: "songId",
+        foreignField: "_id",
+        as: "song",
+      },
+    },
+    // $unwind loai luon dong mo coi (Song da bi xoa khoi catalog)
+    { $unwind: "$song" },
+  ];
 
-  const [items, total] = await Promise.all([
-    History.find(filter)
-      .sort({ playedAt: -1 })
-      .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit)
-      .populate("songId")
-      .lean(),
-    History.countDocuments(filter),
-  ]);
+  if (keyword) {
+    const regex = new RegExp(escapeRegex(keyword), "i");
 
-  const songs = items
-    .filter((item) => item.songId)
-    .map((item) => ({
-      ...item.songId,
-      playedAt: item.playedAt,
-      playCount: item.playCount,
-    }));
+    pipeline.push({
+      $match: { $or: [{ "song.title": regex }, { "song.author": regex }] },
+    });
+  }
+
+  // dem va lay trang trong CUNG mot query, tren CUNG tap da filter
+  pipeline.push({
+    $facet: {
+      meta: [{ $count: "total" }],
+      rows: [{ $skip: (safePage - 1) * safeLimit }, { $limit: safeLimit }],
+    },
+  });
+
+  const [result] = await History.aggregate(pipeline);
+
+  const total = result?.meta?.[0]?.total ?? 0;
+
+  const songs = (result?.rows ?? []).map((row) => ({
+    ...row.song,
+    playedAt: row.playedAt,
+    playCount: row.playCount,
+  }));
 
   return {
     total,

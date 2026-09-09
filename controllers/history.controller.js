@@ -10,11 +10,12 @@ export const recordPlay = async (req, res) => {
 };
 
 export const getHistory = async (req, res) => {
-  const { page, limit } = req.query;
+  const { page, limit, q } = req.query;
 
   const history = await historyService.getHistory(req.user.sub, {
     page,
     limit,
+    q,
   });
 
   res.status(StatusCodes.OK).json(history);

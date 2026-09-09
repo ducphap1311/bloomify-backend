@@ -7,6 +7,8 @@ import {
   handleUniqueError,
   handleValidatorError,
 } from "../utils/error-response.js";
+// others
+import { AVATAR_MAX_BYTES } from "../constants/index.js";
 
 export const errorHandler = (err, req, res, _next) => {
   if (err instanceof CustomError) {
@@ -28,7 +30,7 @@ export const errorHandler = (err, req, res, _next) => {
     return res.status(StatusCodes.BAD_REQUEST).json({
       msg:
         err.code === "LIMIT_FILE_SIZE"
-          ? "Image must be 2MB or smaller"
+          ? `Image must be ${AVATAR_MAX_BYTES / 1024 / 1024}MB or smaller`
           : `Upload error: ${err.message}`,
     });
   }
@@ -39,12 +41,8 @@ export const errorHandler = (err, req, res, _next) => {
     return res.status(StatusCodes.BAD_REQUEST).json(handleUniqueError(dupErr));
   }
 
-  // Loi 500 phai duoc log lai, khong thi khong bao gio debug duoc tren production
-  console.error(`[${req.method} ${req.originalUrl}]`, err);
-
   res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
     msg: "Something went wrong, try later!",
-    // chi tiet loi chi tra ve khi dev - tren production no lam lo noi bo
     ...(process.env.NODE_ENV !== "production" && { err }),
   });
 };
