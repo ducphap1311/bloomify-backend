@@ -1,5 +1,6 @@
 // services
 import * as songService from "../services/song.service.js";
+import * as likedSongService from "../services/liked-songs.service.js";
 // models
 import Playlist from "../models/playlist.model.js";
 import PlaylistSong from "../models/playlist-song.model.js";
@@ -14,6 +15,39 @@ const getOwnedPlaylist = async (playlistId, ownerId) => {
   if (!playlist) throw new NotFound("Playlist not found");
 
   return playlist;
+};
+
+const markSongsInPlaylist = async (playlistId, songs) => {
+  const songIds = songs.map((song) => song._id).filter(Boolean);
+
+  if (!songIds.length) {
+    return songs.map((song) => ({ ...song, isInPlaylist: false }));
+  }
+
+  const items = await PlaylistSong.find({
+    playlistId,
+    songId: { $in: songIds },
+  })
+    .select("songId")
+    .lean();
+
+  const inPlaylist = new Set(items.map((item) => String(item.songId)));
+
+  return songs.map((song) => ({
+    ...song,
+    isInPlaylist: song._id ? inPlaylist.has(String(song._id)) : false,
+  }));
+};
+
+const searchSongsForPlaylist = async (playlistId, ownerId, q) => {
+  if (!q?.trim()) throw new BadRequest("Query is required");
+
+  await getOwnedPlaylist(playlistId, ownerId);
+
+  const tracks = await songService.searchSongs(q);
+  const songs = await likedSongService.attachLikedFlag(ownerId, tracks);
+
+  return markSongsInPlaylist(playlistId, songs);
 };
 
 const createPlaylist = async (ownerId, { name, description }) => {
@@ -155,4 +189,5 @@ export {
   removeSongFromPlaylist,
   deletePlaylist,
   reorderPlaylistSongs,
+  searchSongsForPlaylist,
 };

@@ -68,3 +68,16 @@ export const reorderPlaylistSongs = async (req, res) => {
 
   res.sendStatus(StatusCodes.NO_CONTENT);
 };
+
+export const searchSongsForPlaylist = async (req, res) => {
+  const { id } = req.params;
+  const { q } = req.query;
+
+  const songs = await playlistService.searchSongsForPlaylist(
+    id,
+    req.user.sub,
+    q,
+  );
+
+  res.status(StatusCodes.OK).json(songs);
+};
