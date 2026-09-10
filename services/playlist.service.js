@@ -96,9 +96,14 @@ const getPlaylistDetails = async (playlistId, ownerId, { q } = {}) => {
     .filter((item) => item.songId)
     .map((item) => ({ ...item.songId, position: item.position }));
 
+  const songs = await likedSongService.attachLikedFlagBySongId(
+    ownerId,
+    filterSongsByKeyword(allSongs, q),
+  );
+
   return {
     ...playlist.toObject(),
-    songs: filterSongsByKeyword(allSongs, q),
+    songs,
     songCount: allSongs.length,
   };
 };

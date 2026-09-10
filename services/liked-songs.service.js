@@ -39,7 +39,11 @@ const getLikedSongs = async (userId, { q } = {}) => {
 
   const allSongs = items
     .filter((item) => item.songId)
-    .map((item) => ({ ...item.songId, likedAt: item.createdAt }));
+    .map((item) => ({
+      ...item.songId,
+      likedAt: item.createdAt,
+      isLiked: true,
+    }));
 
   const songs = filterSongsByKeyword(allSongs, q);
 
