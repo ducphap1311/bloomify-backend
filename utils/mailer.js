@@ -32,15 +32,15 @@ const sendMail = async ({ to, subject, html }) =>
 export const sendOtpEmail = async (to, otp) =>
   sendMail({
     to,
-    subject: "Mã OTP đặt lại mật khẩu",
+    subject: "Your password reset code",
     html: `
       <div style="font-family: system-ui, sans-serif; max-width: 480px">
-        <h2>Đặt lại mật khẩu</h2>
-        <p>Mã OTP của bạn:</p>
+        <h2>Reset your password</h2>
+        <p>Your OTP code:</p>
         <p style="font-size: 32px; font-weight: 700; letter-spacing: 6px; margin: 16px 0">
           ${otp}
         </p>
-        <p>Mã hết hạn sau <b>5 phút</b>. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
+        <p>This code expires in <b>5 minutes</b>. If you didn't request it, you can safely ignore this email.</p>
       </div>
     `,
   });
