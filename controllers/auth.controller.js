@@ -13,7 +13,9 @@ import { clearRefreshCookie, setRefreshCookie } from "../utils/auth.js";
 import { REFRESH_COOKIE } from "../constants/index.js";
 
 export const signUp = async (req, res) => {
-  const user = await User.create(req.body);
+  const { username, email, password } = req.body;
+
+  const user = await User.create({ username, email, password });
 
   res.status(StatusCodes.CREATED).json({
     user: {
@@ -27,7 +29,7 @@ export const signIn = async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
-    throw new BadRequest("Please provide email and password");
+    throw new BadRequest("Email and password are required");
   }
 
   const { accessToken, refreshRaw } = await authService.signInUser({
@@ -42,7 +44,7 @@ export const signIn = async (req, res) => {
 export const refresh = async (req, res) => {
   const raw = req.cookies[REFRESH_COOKIE];
 
-  if (!raw) throw new Unauthenticated("No refresh token found");
+  if (!raw) throw new Unauthenticated("Invalid or expired session");
 
   try {
     const { newRaw, accessToken } = await authService.rotateRefreshToken(raw);
@@ -51,13 +53,13 @@ export const refresh = async (req, res) => {
     return res.status(StatusCodes.CREATED).json({ accessToken });
   } catch {
     clearRefreshCookie(res);
-    throw new Unauthenticated("Invalid tokens");
+    throw new Unauthenticated("Invalid or expired session");
   }
 };
 
 export const signOut = async (req, res) => {
   const raw = req.cookies[REFRESH_COOKIE];
-  if (!raw) throw new Unauthenticated("No refresh token found!");
+  if (!raw) throw new Unauthenticated("Invalid or expired session");
 
   await authService.revokeRefreshToken(raw);
 

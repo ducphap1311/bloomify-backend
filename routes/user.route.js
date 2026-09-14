@@ -1,6 +1,5 @@
 // libs
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
 // controllers
 import {
   changePassword,
@@ -11,13 +10,12 @@ import {
 // middlewares
 import { checkAuth } from "../middlewares/auth.js";
 import { uploadAvatarFile } from "../middlewares/upload.js";
+import { createRateLimiter } from "../middlewares/rate-limit.js";
 
 const userRouter = Router();
 
-const passwordLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: true,
+const passwordLimiter = createRateLimiter({
+  msg: "Too many password change attempts, please try again in 15 minutes",
 });
 
 userRouter.use(checkAuth);

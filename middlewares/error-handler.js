@@ -21,8 +21,7 @@ export const errorHandler = (err, req, res, _next) => {
 
   if (err.name === "CastError") {
     return res.status(StatusCodes.BAD_REQUEST).json({
-      status: "error",
-      errors: `${err.value} is not a valid id`,
+      msg: `${err.value} is not a valid id`,
     });
   }
 

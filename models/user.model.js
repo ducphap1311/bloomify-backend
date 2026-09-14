@@ -40,6 +40,7 @@ const userSchema = new Schema(
         message:
           "Password contains at least 8 characters, including 1 number, 1 uppercase, 1 lowercase,  1 special character",
       },
+      required: [true, "Password is required"],
     },
     avatarUrl: {
       type: String,

@@ -1,3 +1,5 @@
+// Moi loi deu phai co `msg` de FE toast thang, khong can biet loai loi.
+// `errors` chi them vao khi loi gan duoc voi tung field (de form highlight do).
 export const handleValidatorError = (err) => {
   const errors = {};
 
@@ -6,17 +8,17 @@ export const handleValidatorError = (err) => {
   }
 
   return {
-    status: "error",
+    msg: Object.values(errors)[0] ?? "Invalid input",
     errors,
   };
 };
 
 export const handleUniqueError = (err) => {
   const field = Object.keys(err.keyValue)[0];
+  const msg = `${err.keyValue[field]} is already used`;
+
   return {
-    status: "error",
-    errors: {
-      [field]: `${err.keyValue[field]} is already used`,
-    },
+    msg,
+    errors: { [field]: msg },
   };
 };
