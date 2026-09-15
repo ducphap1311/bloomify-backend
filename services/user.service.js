@@ -8,12 +8,15 @@ import { BadRequest, NotFound, Unauthenticated } from "../errors/index.js";
 // utils
 import { hashToken } from "../utils/auth.js";
 import { isImageBuffer, uploadAvatar } from "../utils/upload.js";
+// others
+import { PLANS } from "../constants/index.js";
 
 const toProfile = (user) => ({
   _id: user._id,
   email: user.email,
   username: user.username,
   avatarUrl: user.avatarUrl,
+  plan: user.plan ?? PLANS.FREE,
   createdAt: user.createdAt ?? user._id.getTimestamp(),
 });
 
@@ -72,7 +75,7 @@ const changePassword = async (
     );
   }
 
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select("+password");
 
   if (!user) throw new NotFound("User not found");
 

@@ -1,5 +1,6 @@
 // services
 import * as songService from "./song.service.js";
+import { getLimits, planLimitError } from "./plan.service.js";
 // models
 import LikedSong from "../models/liked-song.model.js";
 import Song from "../models/song.model.js";
@@ -10,6 +11,19 @@ import { filterSongsByKeyword } from "../utils/index.js";
 
 const likeSong = async (userId, track) => {
   const song = await songService.ensureSong(track);
+
+  if (!(await LikedSong.exists({ userId, songId: song._id }))) {
+    const limits = await getLimits(userId);
+
+    if (
+      limits &&
+      (await LikedSong.countDocuments({ userId })) >= limits.LIKED_SONGS
+    ) {
+      throw planLimitError(
+        `Free plan is limited to ${limits.LIKED_SONGS} liked songs. Upgrade to like more.`,
+      );
+    }
+  }
 
   const first = await LikedSong.findOne({ userId })
     .sort({ position: 1 })

@@ -12,7 +12,10 @@ import { AVATAR_MAX_BYTES } from "../constants/index.js";
 
 export const errorHandler = (err, req, res, _next) => {
   if (err instanceof CustomError) {
-    return res.status(err.statusCode).json({ msg: err.message });
+    return res.status(err.statusCode).json({
+      msg: err.message,
+      ...(err.code && { code: err.code }),
+    });
   }
 
   if (err.name === "ValidationError") {

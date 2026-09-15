@@ -20,3 +20,14 @@ export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 export const RATE_LIMIT_MAX = 10;
+
+export const PLANS = { FREE: "free", PREMIUM: "premium" };
+
+export const PLAN_LIMIT_CODE = "PLAN_LIMIT_REACHED";
+
+export const FREE_LIMITS = {
+  PLAYLISTS: 5,
+  SONGS_PER_PLAYLIST: 50,
+  LIKED_SONGS: 100,
+  HISTORY_ENTRIES: 50,
+};

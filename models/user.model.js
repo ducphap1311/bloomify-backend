@@ -1,6 +1,8 @@
 // libs
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
+// others
+import { PLANS } from "../constants/index.js";
 
 const { Schema } = mongoose;
 
@@ -34,6 +36,7 @@ const userSchema = new Schema(
     password: {
       type: String,
       trim: true,
+      select: false,
       minLength: [8, "Password must be at least 8 characters"],
       validate: {
         validator: isValidPassword,
@@ -45,6 +48,11 @@ const userSchema = new Schema(
     avatarUrl: {
       type: String,
       default: null,
+    },
+    plan: {
+      type: String,
+      enum: Object.values(PLANS),
+      default: PLANS.FREE,
     },
   },
   {

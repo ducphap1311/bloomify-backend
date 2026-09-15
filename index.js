@@ -19,6 +19,9 @@ import connectDB from "./config/db.js";
 
 const app = express();
 
+// Khong quang cao stack dang chay cho attacker.
+app.disable("x-powered-by");
+
 app.use(cookieParser());
 app.use(
   cors({

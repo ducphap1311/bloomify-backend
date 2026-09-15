@@ -1,6 +1,7 @@
 // services
 import * as songService from "../services/song.service.js";
 import * as likedSongService from "../services/liked-songs.service.js";
+import { getLimits, planLimitError } from "./plan.service.js";
 // models
 import Playlist from "../models/playlist.model.js";
 import PlaylistSong from "../models/playlist-song.model.js";
@@ -51,6 +52,17 @@ const searchSongsForPlaylist = async (playlistId, ownerId, q) => {
 };
 
 const createPlaylist = async (ownerId, { name, description }) => {
+  const limits = await getLimits(ownerId);
+
+  if (
+    limits &&
+    (await Playlist.countDocuments({ ownerId })) >= limits.PLAYLISTS
+  ) {
+    throw planLimitError(
+      `Free plan is limited to ${limits.PLAYLISTS} playlists. Upgrade to create more.`,
+    );
+  }
+
   try {
     return await Playlist.create({ ownerId, name, description });
   } catch (error) {
@@ -110,6 +122,18 @@ const getPlaylistDetails = async (playlistId, ownerId, { q } = {}) => {
 
 const addSongToPlaylist = async (playlistId, ownerId, track) => {
   await getOwnedPlaylist(playlistId, ownerId);
+
+  const limits = await getLimits(ownerId);
+
+  if (
+    limits &&
+    (await PlaylistSong.countDocuments({ playlistId })) >=
+      limits.SONGS_PER_PLAYLIST
+  ) {
+    throw planLimitError(
+      `Free plan is limited to ${limits.SONGS_PER_PLAYLIST} songs per playlist. Upgrade to add more.`,
+    );
+  }
 
   const song = await songService.ensureSong(track);
 
