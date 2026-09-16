@@ -54,13 +54,13 @@ const getHistory = async (
 
   const pipeline = [
     {
-      // aggregate KHONG tu cast string sang ObjectId nhu find()
+      // aggregate KHÔNG tự cast string sang ObjectId như find()
       $match: {
         userId: new mongoose.Types.ObjectId(userId),
         playedAt: { $gte: new Date(Date.now() - HISTORY_WINDOW_MS) },
       },
     },
-    // sort truoc $lookup de con dung duoc index { userId: 1, playedAt: -1 }
+    // sort trước $lookup để còn dùng được index { userId: 1, playedAt: -1 }
     { $sort: { playedAt: -1 } },
     {
       $lookup: {
@@ -70,7 +70,7 @@ const getHistory = async (
         as: "song",
       },
     },
-    // $unwind loai luon dong mo coi (Song da bi xoa khoi catalog)
+    // $unwind loại luôn dòng mồ côi (Song đã bị xóa khỏi catalog)
     { $unwind: "$song" },
   ];
 
@@ -82,7 +82,7 @@ const getHistory = async (
     });
   }
 
-  // dem va lay trang trong CUNG mot query, tren CUNG tap da filter
+  // đếm và lấy trang trong CÙNG một query, trên CÙNG tập đã filter
   pipeline.push({
     $facet: {
       meta: [{ $count: "total" }],

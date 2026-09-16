@@ -54,6 +54,11 @@ const userSchema = new Schema(
       enum: Object.values(PLANS),
       default: PLANS.FREE,
     },
+    stripeCustomerId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
   },
   {
     timestamps: true,

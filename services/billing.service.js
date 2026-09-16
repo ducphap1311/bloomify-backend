@@ -1,0 +1,240 @@
+// models
+import User from "../models/user.model.js";
+import Subscription from "../models/subscription.model.js";
+// errors
+import { BadRequest, Conflict, NotFound } from "../errors/index.js";
+// config
+import { getClientUrl, getStripe } from "../config/stripe.js";
+// others
+import {
+  ACTIVE_SUB_STATUSES,
+  BILLING_CYCLES,
+  PLANS,
+} from "../constants/index.js";
+
+const idOf = (value) =>
+  typeof value === "string" ? value : (value?.id ?? null);
+
+const priceIdFor = (cycle) =>
+  ({
+    [BILLING_CYCLES.MONTHLY]: process.env.STRIPE_PRICE_PREMIUM_MONTHLY,
+    [BILLING_CYCLES.YEARLY]: process.env.STRIPE_PRICE_PREMIUM_YEARLY,
+  })[cycle] ?? null;
+
+const cycleOf = (stripeSub) => {
+  const interval = stripeSub.items?.data?.[0]?.price?.recurring?.interval;
+
+  if (interval === "month") return BILLING_CYCLES.MONTHLY;
+  if (interval === "year") return BILLING_CYCLES.YEARLY;
+
+  return null;
+};
+
+const periodEndOf = (stripeSub) => {
+  const seconds =
+    stripeSub.current_period_end ??
+    stripeSub.items?.data?.[0]?.current_period_end ??
+    null;
+
+  return seconds ? new Date(seconds * 1000) : null;
+};
+
+const resolveUserId = async (stripeSub) => {
+  const fromMetadata = stripeSub.metadata?.userId;
+
+  if (fromMetadata) return fromMetadata;
+
+  const user = await User.findOne({
+    stripeCustomerId: idOf(stripeSub.customer),
+  })
+    .select("_id")
+    .lean();
+
+  return user?._id ?? null;
+};
+
+const getOrCreateCustomer = async (userId) => {
+  const user = await User.findById(userId).select("email stripeCustomerId");
+
+  if (!user) throw new NotFound("User not found");
+  if (user.stripeCustomerId) return user.stripeCustomerId;
+
+  const customer = await getStripe().customers.create(
+    {
+      email: user.email,
+      metadata: { userId: String(user._id) },
+    },
+    { idempotencyKey: `customer:${user._id}` },
+  );
+
+  await User.updateOne({ _id: user._id }, { stripeCustomerId: customer.id });
+
+  return customer.id;
+};
+
+const createCheckoutSession = async (userId, cycle) => {
+  const priceId = priceIdFor(cycle);
+
+  if (!priceId) {
+    throw new BadRequest("cycle must be either monthly or yearly");
+  }
+
+  const existing = await Subscription.findOne({ userId }).lean();
+
+  if (existing && ACTIVE_SUB_STATUSES.includes(existing.status)) {
+    throw new Conflict(
+      "You already have an active subscription. Manage it in the billing portal.",
+    );
+  }
+
+  const customer = await getOrCreateCustomer(userId);
+  const clientUrl = getClientUrl();
+
+  const session = await getStripe().checkout.sessions.create({
+    mode: "subscription",
+    customer,
+    line_items: [{ price: priceId, quantity: 1 }],
+    client_reference_id: String(userId),
+    subscription_data: { metadata: { userId: String(userId) } },
+    success_url: `${clientUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${clientUrl}/billing/cancel`,
+  });
+
+  return { url: session.url };
+};
+
+const createPortalSession = async (userId) => {
+  const user = await User.findById(userId).select("stripeCustomerId").lean();
+
+  if (!user) throw new NotFound("User not found");
+  if (!user.stripeCustomerId) throw new NotFound("No billing account yet");
+
+  const session = await getStripe().billingPortal.sessions.create({
+    customer: user.stripeCustomerId,
+    return_url: `${getClientUrl()}/settings/billing`,
+  });
+
+  return { url: session.url };
+};
+
+const getSubscription = async (userId) => {
+  const [user, subscription] = await Promise.all([
+    User.findById(userId).select("plan").lean(),
+    Subscription.findOne({ userId }).lean(),
+  ]);
+
+  if (!user) throw new NotFound("User not found");
+
+  return {
+    plan: user.plan ?? PLANS.FREE,
+    status: subscription?.status ?? null,
+    cycle: subscription?.cycle ?? null,
+    currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
+    cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+  };
+};
+
+const syncFromStripeSubscription = async (stripeSub) => {
+  const userId = await resolveUserId(stripeSub);
+
+  if (!userId) return null;
+
+  const status = stripeSub.status;
+  const isActive = ACTIVE_SUB_STATUSES.includes(status);
+  const existing = await Subscription.findOne({ userId }).lean();
+
+  if (
+    existing &&
+    existing.stripeSubscriptionId !== stripeSub.id &&
+    ACTIVE_SUB_STATUSES.includes(existing.status) &&
+    !isActive
+  ) {
+    return null;
+  }
+
+  await Subscription.findOneAndUpdate(
+    { userId },
+    {
+      userId,
+      stripeSubscriptionId: stripeSub.id,
+      stripePriceId: idOf(stripeSub.items?.data?.[0]?.price),
+      cycle: cycleOf(stripeSub),
+      status,
+      currentPeriodEnd: periodEndOf(stripeSub),
+      cancelAtPeriodEnd: !!stripeSub.cancel_at_period_end,
+    },
+    { upsert: true },
+  );
+
+  const plan = isActive ? PLANS.PREMIUM : PLANS.FREE;
+
+  await User.updateOne({ _id: userId }, { plan });
+
+  return { userId, plan, status };
+};
+
+const confirmCheckoutSession = async (userId, sessionId) => {
+  const session = await getStripe().checkout.sessions.retrieve(sessionId);
+
+  if (session.client_reference_id !== String(userId)) {
+    throw new NotFound("Checkout session not found");
+  }
+
+  if (session.payment_status === "paid" && session.subscription) {
+    const stripeSub = await getStripe().subscriptions.retrieve(
+      idOf(session.subscription),
+    );
+
+    await syncFromStripeSubscription(stripeSub);
+  }
+
+  return getSubscription(userId);
+};
+
+const handleWebhookEvent = async (event) => {
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object;
+
+      if (session.mode !== "subscription" || !session.subscription) return;
+
+      const stripeSub = await getStripe().subscriptions.retrieve(
+        idOf(session.subscription),
+      );
+
+      await syncFromStripeSubscription(stripeSub);
+      return;
+    }
+
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted": {
+      const stripeSub = await getStripe().subscriptions.retrieve(
+        event.data.object.id,
+      );
+
+      await syncFromStripeSubscription(stripeSub);
+      return;
+    }
+
+    case "invoice.payment_failed": {
+      console.warn(
+        `[stripe] payment failed for customer ${idOf(event.data.object.customer)}`,
+      );
+      return;
+    }
+
+    default:
+      return;
+  }
+};
+
+export {
+  confirmCheckoutSession,
+  createCheckoutSession,
+  createPortalSession,
+  getOrCreateCustomer,
+  getSubscription,
+  handleWebhookEvent,
+  syncFromStripeSubscription,
+};

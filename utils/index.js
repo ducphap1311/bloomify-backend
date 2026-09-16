@@ -12,8 +12,6 @@ export const getInntertubePromise = () => {
   return innertubePromise;
 };
 
-// Dung khi phai filter o tang DB (co phan trang) nen khong dung duoc includes.
-// Khong escape thi "c++" lam new RegExp throw, con ".*" thi match tat ca.
 export const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
