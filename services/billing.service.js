@@ -39,6 +39,9 @@ const periodEndOf = (stripeSub) => {
   return seconds ? new Date(seconds * 1000) : null;
 };
 
+const cancelAtPeriodEndOf = (stripeSub) =>
+  !!stripeSub.cancel_at_period_end || !!stripeSub.cancel_at;
+
 const resolveUserId = async (stripeSub) => {
   const fromMetadata = stripeSub.metadata?.userId;
 
@@ -117,23 +120,6 @@ const createPortalSession = async (userId) => {
   return { url: session.url };
 };
 
-const getSubscription = async (userId) => {
-  const [user, subscription] = await Promise.all([
-    User.findById(userId).select("plan").lean(),
-    Subscription.findOne({ userId }).lean(),
-  ]);
-
-  if (!user) throw new NotFound("User not found");
-
-  return {
-    plan: user.plan ?? PLANS.FREE,
-    status: subscription?.status ?? null,
-    cycle: subscription?.cycle ?? null,
-    currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
-    cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
-  };
-};
-
 const syncFromStripeSubscription = async (stripeSub) => {
   const userId = await resolveUserId(stripeSub);
 
@@ -161,7 +147,7 @@ const syncFromStripeSubscription = async (stripeSub) => {
       cycle: cycleOf(stripeSub),
       status,
       currentPeriodEnd: periodEndOf(stripeSub),
-      cancelAtPeriodEnd: !!stripeSub.cancel_at_period_end,
+      cancelAtPeriodEnd: cancelAtPeriodEndOf(stripeSub),
     },
     { upsert: true },
   );
@@ -171,6 +157,23 @@ const syncFromStripeSubscription = async (stripeSub) => {
   await User.updateOne({ _id: userId }, { plan });
 
   return { userId, plan, status };
+};
+
+const getSubscription = async (userId) => {
+  const [user, subscription] = await Promise.all([
+    User.findById(userId).select("plan").lean(),
+    Subscription.findOne({ userId }).lean(),
+  ]);
+
+  if (!user) throw new NotFound("User not found");
+
+  return {
+    plan: user.plan ?? PLANS.FREE,
+    status: subscription?.status ?? null,
+    cycle: subscription?.cycle ?? null,
+    currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
+    cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+  };
 };
 
 const confirmCheckoutSession = async (userId, sessionId) => {
@@ -187,6 +190,41 @@ const confirmCheckoutSession = async (userId, sessionId) => {
 
     await syncFromStripeSubscription(stripeSub);
   }
+
+  return getSubscription(userId);
+};
+
+const cancelSubscription = async (userId, { immediate = false } = {}) => {
+  const existing = await Subscription.findOne({ userId }).lean();
+
+  if (!existing || !ACTIVE_SUB_STATUSES.includes(existing.status)) {
+    throw new NotFound("No active subscription");
+  }
+
+  if (!immediate && existing.cancelAtPeriodEnd) {
+    throw new Conflict("This subscription is already set to cancel");
+  }
+
+  let stripeSub;
+
+  try {
+    stripeSub = immediate
+      ? await getStripe().subscriptions.cancel(existing.stripeSubscriptionId)
+      : await getStripe().subscriptions.update(existing.stripeSubscriptionId, {
+          cancel_at_period_end: true,
+        });
+  } catch (error) {
+    // Gói vừa bị huỷ ở nơi khác (Portal, Dashboard) nên Stripe không cho đụng nữa.
+    if (error.type === "StripeInvalidRequestError") {
+      throw new NotFound("No active subscription");
+    }
+
+    throw error;
+  }
+
+  // Sync ngay thay vì đợi webhook: user vừa bấm huỷ phải thấy kết quả liền.
+  // Webhook tới sau đi qua đúng hàm này nên ra cùng kết quả.
+  await syncFromStripeSubscription(stripeSub);
 
   return getSubscription(userId);
 };
@@ -230,6 +268,7 @@ const handleWebhookEvent = async (event) => {
 };
 
 export {
+  cancelSubscription,
   confirmCheckoutSession,
   createCheckoutSession,
   createPortalSession,

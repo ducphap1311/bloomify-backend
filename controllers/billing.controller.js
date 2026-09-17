@@ -24,17 +24,17 @@ export const createPortalSession = async (req, res) => {
   res.status(StatusCodes.CREATED).json({ url });
 };
 
-export const getSubscription = async (req, res) => {
-  const subscription = await billingService.getSubscription(req.user.sub);
-
-  res.status(StatusCodes.OK).json({ subscription });
-};
-
 export const confirmCheckoutSession = async (req, res) => {
   const subscription = await billingService.confirmCheckoutSession(
     req.user.sub,
     req.params.id,
   );
+
+  res.status(StatusCodes.OK).json({ subscription });
+};
+
+export const getSubscription = async (req, res) => {
+  const subscription = await billingService.getSubscription(req.user.sub);
 
   res.status(StatusCodes.OK).json({ subscription });
 };
@@ -73,4 +73,12 @@ export const stripeWebhook = async (req, res) => {
   }
 
   res.sendStatus(StatusCodes.OK);
+};
+
+export const cancelSubscription = async (req, res) => {
+  const subscription = await billingService.cancelSubscription(req.user.sub, {
+    immediate: req.body?.immediate === true,
+  });
+
+  res.status(StatusCodes.OK).json({ subscription });
 };
