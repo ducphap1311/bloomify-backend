@@ -31,6 +31,13 @@ app.use(
       "http://localhost:3000",
     ],
     credentials: true,
+    exposedHeaders: [
+      "Retry-After",
+      "RateLimit-Policy",
+      "RateLimit-Limit",
+      "RateLimit-Remaining",
+      "RateLimit-Reset",
+    ],
   }),
 );
 app.use("/api/v1/billing/webhook", express.raw({ type: "application/json" }));

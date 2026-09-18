@@ -35,6 +35,10 @@ const subscriptionSchema = new Schema(
       type: Date,
       default: null,
     },
+    canceledAt: {
+      type: Date,
+      default: null,
+    },
     cancelAtPeriodEnd: {
       type: Boolean,
       default: false,

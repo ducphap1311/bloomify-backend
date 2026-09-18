@@ -25,12 +25,12 @@ export const createPortalSession = async (req, res) => {
 };
 
 export const confirmCheckoutSession = async (req, res) => {
-  const subscription = await billingService.confirmCheckoutSession(
+  const { paid, subscription } = await billingService.confirmCheckoutSession(
     req.user.sub,
     req.params.id,
   );
 
-  res.status(StatusCodes.OK).json({ subscription });
+  res.status(StatusCodes.OK).json({ paid, subscription });
 };
 
 export const getSubscription = async (req, res) => {

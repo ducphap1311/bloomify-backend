@@ -5,6 +5,8 @@ import Subscription from "../models/subscription.model.js";
 import { BadRequest, Conflict, NotFound } from "../errors/index.js";
 // config
 import { getClientUrl, getStripe } from "../config/stripe.js";
+// utils
+import { sendPaymentFailedEmail } from "../utils/mailer.js";
 // others
 import {
   ACTIVE_SUB_STATUSES,
@@ -147,6 +149,9 @@ const syncFromStripeSubscription = async (stripeSub) => {
       cycle: cycleOf(stripeSub),
       status,
       currentPeriodEnd: periodEndOf(stripeSub),
+      canceledAt: stripeSub.canceled_at
+        ? new Date(stripeSub.canceled_at * 1000)
+        : null,
       cancelAtPeriodEnd: cancelAtPeriodEndOf(stripeSub),
     },
     { upsert: true },
@@ -167,23 +172,38 @@ const getSubscription = async (userId) => {
 
   if (!user) throw new NotFound("User not found");
 
+  const isActive = ACTIVE_SUB_STATUSES.includes(subscription?.status);
+
   return {
     plan: user.plan ?? PLANS.FREE,
     status: subscription?.status ?? null,
-    cycle: subscription?.cycle ?? null,
-    currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
+    cycle: isActive ? (subscription.cycle ?? null) : null,
+    currentPeriodEnd: isActive ? (subscription.currentPeriodEnd ?? null) : null,
+    canceledAt: subscription?.canceledAt ?? null,
     cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
   };
 };
 
 const confirmCheckoutSession = async (userId, sessionId) => {
-  const session = await getStripe().checkout.sessions.retrieve(sessionId);
+  let session;
+
+  try {
+    session = await getStripe().checkout.sessions.retrieve(sessionId);
+  } catch (error) {
+    if (error.type === "StripeInvalidRequestError") {
+      throw new NotFound("Checkout session not found");
+    }
+
+    throw error;
+  }
 
   if (session.client_reference_id !== String(userId)) {
     throw new NotFound("Checkout session not found");
   }
 
-  if (session.payment_status === "paid" && session.subscription) {
+  const paid = session.status === "complete";
+
+  if (paid && session.subscription) {
     const stripeSub = await getStripe().subscriptions.retrieve(
       idOf(session.subscription),
     );
@@ -191,7 +211,15 @@ const confirmCheckoutSession = async (userId, sessionId) => {
     await syncFromStripeSubscription(stripeSub);
   }
 
-  return getSubscription(userId);
+  return { paid, subscription: await getSubscription(userId) };
+};
+
+const notify = async (send) => {
+  try {
+    await send();
+  } catch (error) {
+    console.error("[billing] email failed:", error.message);
+  }
 };
 
 const cancelSubscription = async (userId, { immediate = false } = {}) => {
@@ -214,7 +242,6 @@ const cancelSubscription = async (userId, { immediate = false } = {}) => {
           cancel_at_period_end: true,
         });
   } catch (error) {
-    // Gói vừa bị huỷ ở nơi khác (Portal, Dashboard) nên Stripe không cho đụng nữa.
     if (error.type === "StripeInvalidRequestError") {
       throw new NotFound("No active subscription");
     }
@@ -222,8 +249,6 @@ const cancelSubscription = async (userId, { immediate = false } = {}) => {
     throw error;
   }
 
-  // Sync ngay thay vì đợi webhook: user vừa bấm huỷ phải thấy kết quả liền.
-  // Webhook tới sau đi qua đúng hàm này nên ra cùng kết quả.
   await syncFromStripeSubscription(stripeSub);
 
   return getSubscription(userId);
@@ -256,9 +281,24 @@ const handleWebhookEvent = async (event) => {
     }
 
     case "invoice.payment_failed": {
-      console.warn(
-        `[stripe] payment failed for customer ${idOf(event.data.object.customer)}`,
+      const invoice = event.data.object;
+
+      const user = await User.findOne({
+        stripeCustomerId: idOf(invoice.customer),
+      })
+        .select("email")
+        .lean();
+
+      if (!user) return;
+
+      await notify(() =>
+        sendPaymentFailedEmail(user.email, {
+          nextAttemptAt: invoice.next_payment_attempt
+            ? new Date(invoice.next_payment_attempt * 1000)
+            : null,
+        }),
       );
+
       return;
     }
 
