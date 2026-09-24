@@ -2,7 +2,7 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 // others
-import { PLANS } from "../constants/index.js";
+import { PLANS, USER_ROLES } from "../constants/index.js";
 
 const { Schema } = mongoose;
 
@@ -53,6 +53,11 @@ const userSchema = new Schema(
       type: String,
       enum: Object.values(PLANS),
       default: PLANS.FREE,
+    },
+    role: {
+      type: String,
+      enum: Object.values(USER_ROLES),
+      default: USER_ROLES.USER,
     },
     stripeCustomerId: {
       type: String,
