@@ -9,7 +9,7 @@ import { BadRequest, NotFound, Unauthenticated } from "../errors/index.js";
 import { hashToken } from "../utils/auth.js";
 import { isImageBuffer, uploadAvatar } from "../utils/upload.js";
 // others
-import { PLANS } from "../constants/index.js";
+import { PLANS, USER_ROLES } from "../constants/index.js";
 
 const toProfile = (user) => ({
   _id: user._id,
@@ -17,6 +17,7 @@ const toProfile = (user) => ({
   username: user.username,
   avatarUrl: user.avatarUrl,
   plan: user.plan ?? PLANS.FREE,
+  role: user.role ?? USER_ROLES.USER,
   createdAt: user.createdAt ?? user._id.getTimestamp(),
 });
 

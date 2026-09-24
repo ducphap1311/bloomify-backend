@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bloomify Support</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --panel: #171a21;
+        --panel-2: #1e222b;
+        --line: #2a2f3a;
+        --text: #e6e8ec;
+        --muted: #8b93a3;
+        --accent: #6c8cff;
+        --accent-soft: #23304f;
+        --danger: #ff6b6b;
+        --ok: #3ddc84;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        border: 0;
+        border-radius: 8px;
+        padding: 9px 14px;
+        background: var(--accent);
+        color: #fff;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      button.ghost {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+      input,
+      textarea {
+        font: inherit;
+        color: var(--text);
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        width: 100%;
+      }
+      input:focus,
+      textarea:focus {
+        outline: 2px solid var(--accent-soft);
+        border-color: var(--accent);
+      }
+      .hidden {
+        display: none !important;
+      }
+
+      /* ---------- login ---------- */
+      #login {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        padding: 20px;
+      }
+      #login form {
+        width: 100%;
+        max-width: 360px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 26px;
+      }
+      #login h1 {
+        margin: 0 0 4px;
+        font-size: 19px;
+      }
+      #login p.sub {
+        margin: 0 0 22px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      #login label {
+        display: block;
+        margin: 0 0 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #login .field {
+        margin-bottom: 14px;
+      }
+      #login button {
+        width: 100%;
+        margin-top: 6px;
+      }
+      .error {
+        color: var(--danger);
+        font-size: 13px;
+        margin-top: 12px;
+        min-height: 18px;
+      }
+
+      /* ---------- shell ---------- */
+      #app {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        height: 100%;
+      }
+      @media (max-width: 720px) {
+        #app {
+          grid-template-columns: 1fr;
+        }
+        #app.viewing aside {
+          display: none;
+        }
+        #app:not(.viewing) main {
+          display: none;
+        }
+      }
+
+      aside {
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .side-head {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .side-head .who {
+        flex: 1;
+        min-width: 0;
+      }
+      .side-head strong {
+        display: block;
+        font-size: 13px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .side-head small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      #convList {
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+      }
+      .conv {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        cursor: pointer;
+      }
+      .conv:hover {
+        background: var(--panel-2);
+      }
+      .conv.active {
+        background: var(--accent-soft);
+      }
+      .avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 600;
+        flex: 0 0 auto;
+        overflow: hidden;
+      }
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .conv .body {
+        flex: 1;
+        min-width: 0;
+      }
+      .conv .row1 {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .conv .name {
+        font-weight: 600;
+        font-size: 13px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+      .conv .time {
+        color: var(--muted);
+        font-size: 11px;
+        flex: 0 0 auto;
+      }
+      .conv .preview {
+        color: var(--muted);
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .badge {
+        background: var(--accent);
+        color: #fff;
+        border-radius: 999px;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        font-size: 11px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+      }
+      .empty {
+        padding: 30px 16px;
+        color: var(--muted);
+        text-align: center;
+        font-size: 13px;
+      }
+
+      /* ---------- thread ---------- */
+      main {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+      .thread-head {
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--panel);
+      }
+      .thread-head .name {
+        font-weight: 600;
+      }
+      .thread-head .email {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #back {
+        display: none;
+      }
+      @media (max-width: 720px) {
+        #back {
+          display: inline-block;
+        }
+      }
+      #scroller {
+        flex: 1;
+        overflow-y: auto;
+        padding: 18px;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #loadMore {
+        align-self: center;
+        margin-bottom: 4px;
+      }
+      .msg {
+        max-width: min(74%, 560px);
+        padding: 9px 13px;
+        border-radius: 14px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .msg.user {
+        align-self: flex-start;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-bottom-left-radius: 5px;
+      }
+      .msg.admin {
+        align-self: flex-end;
+        background: var(--accent);
+        border-bottom-right-radius: 5px;
+      }
+      .msg .meta {
+        font-size: 10.5px;
+        opacity: 0.72;
+        margin-top: 4px;
+        text-align: right;
+      }
+      .msg.user .meta {
+        text-align: left;
+      }
+      .dots {
+        align-self: flex-start;
+        color: var(--muted);
+        font-size: 12.5px;
+        font-style: italic;
+      }
+      .composer {
+        border-top: 1px solid var(--line);
+        padding: 12px 16px;
+        display: flex;
+        gap: 10px;
+        align-items: flex-end;
+        background: var(--panel);
+      }
+      .composer textarea {
+        resize: none;
+        max-height: 130px;
+        min-height: 42px;
+      }
+      .composer .count {
+        color: var(--muted);
+        font-size: 11px;
+        min-width: 58px;
+        text-align: right;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+        flex: 0 0 auto;
+      }
+      .dot.on {
+        background: var(--ok);
+      }
+      .banner {
+        padding: 9px 16px;
+        font-size: 12.5px;
+        background: #3a2a12;
+        color: #ffd6a3;
+        border-bottom: 1px solid var(--line);
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- ================= LOGIN ================= -->
+    <section id="login">
+      <form id="loginForm">
+        <h1>Bloomify Support</h1>
+        <p class="sub">
+          Đăng nhập bằng tài khoản có <code>role: "admin"</code>
+        </p>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="password">Mật khẩu</label>
+          <input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <button id="loginBtn" type="submit">Đăng nhập</button>
+        <div class="error" id="loginError"></div>
+      </form>
+    </section>
+
+    <!-- ================= APP ================= -->
+    <section id="app" class="hidden">
+      <aside>
+        <div class="side-head">
+          <div class="avatar" id="meAvatar"></div>
+          <div class="who">
+            <strong id="meName"></strong>
+            <small id="meEmail"></small>
+          </div>
+          <button class="ghost" id="logout" title="Đăng xuất">Thoát</button>
+        </div>
+        <div id="convList"></div>
+      </aside>
+
+      <main>
+        <div id="socketBanner" class="banner hidden"></div>
+        <div class="thread-head" id="threadHead">
+          <button class="ghost" id="back">←</button>
+          <div class="avatar" id="peerAvatar"></div>
+          <div style="flex: 1; min-width: 0">
+            <div class="name" id="peerName">Chọn một hội thoại</div>
+            <div class="email" id="peerEmail"></div>
+          </div>
+          <span
+            class="dot"
+            id="presenceDot"
+            title="admin khác đang online"
+          ></span>
+        </div>
+        <div id="scroller">
+          <div class="empty" id="threadEmpty">
+            Chọn một user ở danh sách bên trái để bắt đầu.
+          </div>
+        </div>
+        <div class="composer hidden" id="composer">
+          <textarea
+            id="input"
+            rows="1"
+            maxlength="1000"
+            placeholder="Nhập câu trả lời, Enter để gửi"
+          ></textarea>
+          <span class="count" id="count">0/1000</span>
+          <button id="send">Gửi</button>
+        </div>
+      </main>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const API = "/api/v1";
+      const TEXT_MAX = 1000;
+      const PAGE = 30;
+
+      const $ = (id) => document.getElementById(id);
+      const state = {
+        token: null,
+        me: null,
+        conversations: [],
+        activeId: null,
+        messages: [],
+        hasMore: false,
+        socket: null,
+        typingTimer: null,
+        typingSent: false,
+      };
+
+      /* ---------------- helpers ---------------- */
+
+      const initials = (name) =>
+        (name || "?")
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join("")
+          .toUpperCase();
+
+      const fillAvatar = (el, user) => {
+        el.innerHTML = user?.avatarUrl
+          ? `<img alt="" src="${user.avatarUrl}">`
+          : initials(user?.username);
+      };
+
+      const clock = (iso) =>
+        new Date(iso).toLocaleTimeString("vi-VN", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+
+      const whenShort = (iso) => {
+        const d = new Date(iso);
+        const sameDay = d.toDateString() === new Date().toDateString();
+        return sameDay
+          ? clock(iso)
+          : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+      };
+
+      const escapeHtml = (s) =>
+        s.replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+
+      /* ---------------- http ---------------- */
+
+      let refreshing = null;
+
+      const refreshToken = () => {
+        // Gộp các lần refresh song song vào một request: refresh token quay vòng
+        // mỗi lần dùng, gọi hai lần cùng lúc là lần thứ hai bị coi là token đã
+        // thu hồi và server huỷ sạch session.
+        refreshing ??= fetch(API + "/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+        })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error("refresh"))))
+          .then((d) => {
+            state.token = d.accessToken;
+            return d.accessToken;
+          })
+          .finally(() => {
+            refreshing = null;
+          });
+        return refreshing;
+      };
+
+      const api = async (method, path, body, retry = true) => {
+        const res = await fetch(API + path, {
+          method,
+          credentials: "include",
+          headers: {
+            ...(state.token && { authorization: "Bearer " + state.token }),
+            ...(body && { "content-type": "application/json" }),
+          },
+          ...(body && { body: JSON.stringify(body) }),
+        });
+
+        if (res.status === 401 && retry) {
+          try {
+            await refreshToken();
+          } catch {
+            logout();
+            throw new Error("Phiên đăng nhập đã hết hạn");
+          }
+          return api(method, path, body, false);
+        }
+
+        if (res.status === 204) return null;
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.msg || "Lỗi " + res.status);
+        return data;
+      };
+
+      /* ---------------- conversation list ---------------- */
+
+      const renderConvList = () => {
+        const list = $("convList");
+        if (!state.conversations.length) {
+          list.innerHTML =
+            '<div class="empty">Chưa có hội thoại nào.<br>Khi một user gửi tin đầu tiên, nó sẽ hiện ở đây.</div>';
+          return;
+        }
+        list.innerHTML = state.conversations
+          .map(
+            (c) => `
+          <div class="conv ${c.userId === state.activeId ? "active" : ""}" data-id="${c.userId}">
+            <div class="avatar">${
+              c.user.avatarUrl
+                ? `<img alt="" src="${c.user.avatarUrl}">`
+                : initials(c.user.username)
+            }</div>
+            <div class="body">
+              <div class="row1">
+                <span class="name">${escapeHtml(c.user.username || c.user.email)}</span>
+                <span class="time">${whenShort(c.lastMessage.createdAt)}</span>
+              </div>
+              <div class="preview">${
+                c.lastMessage.sender === "admin" ? "Bạn: " : ""
+              }${escapeHtml(c.lastMessage.text)}</div>
+            </div>
+            ${c.unreadCount ? `<span class="badge">${c.unreadCount}</span>` : ""}
+          </div>`,
+          )
+          .join("");
+
+        list
+          .querySelectorAll(".conv")
+          .forEach((el) =>
+            el.addEventListener("click", () => openConversation(el.dataset.id)),
+          );
+      };
+
+      const loadConversations = async () => {
+        const { conversations } = await api("GET", "/chat/admin/conversations");
+        state.conversations = conversations;
+        renderConvList();
+      };
+
+      /* ---------------- thread ---------------- */
+
+      const bubble = (m) => `
+        <div class="msg ${m.sender}" data-id="${m._id}">${escapeHtml(m.text)}
+          <div class="meta">${clock(m.createdAt)}${
+            m.sender === "admin" && m.readAt ? " · Đã xem" : ""
+          }</div>
+        </div>`;
+
+      const renderThread = ({ keepScroll = false } = {}) => {
+        const sc = $("scroller");
+        const before = sc.scrollHeight - sc.scrollTop;
+
+        sc.innerHTML =
+          (state.hasMore
+            ? '<button class="ghost" id="loadMore">Tải tin cũ hơn</button>'
+            : "") +
+          state.messages.map(bubble).join("") +
+          '<div class="dots hidden" id="dots">đang gõ…</div>';
+
+        const more = $("loadMore");
+        if (more) more.addEventListener("click", loadOlder);
+
+        if (keepScroll) sc.scrollTop = sc.scrollHeight - before;
+        else sc.scrollTop = sc.scrollHeight;
+      };
+
+      const openConversation = async (userId) => {
+        state.activeId = userId;
+        state.messages = [];
+        $("app").classList.add("viewing");
+        $("threadEmpty")?.remove();
+        $("composer").classList.remove("hidden");
+
+        const conv = state.conversations.find((c) => c.userId === userId);
+        if (conv) {
+          $("peerName").textContent = conv.user.username || conv.user.email;
+          $("peerEmail").textContent = conv.user.email;
+          fillAvatar($("peerAvatar"), conv.user);
+        }
+        renderConvList();
+
+        const page = await api(
+          "GET",
+          `/chat/admin/conversations/${userId}/messages?limit=${PAGE}`,
+        );
+        state.messages = page.messages;
+        state.hasMore = page.hasMore;
+        renderThread();
+        await markRead();
+      };
+
+      const loadOlder = async () => {
+        if (!state.messages.length) return;
+        const page = await api(
+          "GET",
+          `/chat/admin/conversations/${state.activeId}/messages?limit=${PAGE}&before=${state.messages[0]._id}`,
+        );
+        state.messages = [...page.messages, ...state.messages];
+        state.hasMore = page.hasMore;
+        renderThread({ keepScroll: true });
+      };
+
+      const markRead = async () => {
+        const last = state.messages.at(-1);
+        if (!last) return;
+        await api("POST", `/chat/admin/conversations/${state.activeId}/read`, {
+          lastMessageId: last._id,
+        });
+        const conv = state.conversations.find(
+          (c) => c.userId === state.activeId,
+        );
+        if (conv) conv.unreadCount = 0;
+        renderConvList();
+      };
+
+      /* ---------------- send ---------------- */
+
+      const send = async () => {
+        const text = $("input").value.trim();
+        if (!text || !state.activeId) return;
+
+        $("send").disabled = true;
+        try {
+          const msg = await api(
+            "POST",
+            `/chat/admin/conversations/${state.activeId}/messages`,
+            { text },
+          );
+          $("input").value = "";
+          $("count").textContent = "0/" + TEXT_MAX;
+          $("input").style.height = "auto";
+          stopTyping();
+          // Server phát message:new về cả room admins nên chính tab này cũng
+          // nhận lại tin vừa gửi. Chèn tay rồi lọc trùng theo _id.
+          absorb(msg);
+        } catch (e) {
+          alert(e.message);
+        } finally {
+          $("send").disabled = false;
+        }
+      };
+
+      const absorb = (m) => {
+        const mine = m.userId === state.activeId;
+        if (mine && !state.messages.some((x) => x._id === m._id)) {
+          state.messages.push(m);
+          renderThread();
+        }
+
+        const conv = state.conversations.find((c) => c.userId === m.userId);
+        if (conv) {
+          conv.lastMessage = m;
+          if (m.sender === "user" && !mine) conv.unreadCount += 1;
+          state.conversations = [
+            conv,
+            ...state.conversations.filter((c) => c.userId !== m.userId),
+          ];
+          renderConvList();
+        } else {
+          // Hội thoại mới toanh, chưa có trong danh sách.
+          loadConversations();
+        }
+
+        if (mine && m.sender === "user" && !document.hidden) markRead();
+      };
+
+      /* ---------------- typing ---------------- */
+
+      const stopTyping = () => {
+        clearTimeout(state.typingTimer);
+        if (state.typingSent && state.activeId) {
+          state.socket?.emit("typing", {
+            userId: state.activeId,
+            isTyping: false,
+          });
+        }
+        state.typingSent = false;
+      };
+
+      const onKeyInput = () => {
+        const el = $("input");
+        $("count").textContent = el.value.length + "/" + TEXT_MAX;
+        el.style.height = "auto";
+        el.style.height = Math.min(el.scrollHeight, 130) + "px";
+
+        if (!state.activeId || !state.socket) return;
+        if (!state.typingSent) {
+          state.socket.emit("typing", {
+            userId: state.activeId,
+            isTyping: true,
+          });
+          state.typingSent = true;
+        }
+        clearTimeout(state.typingTimer);
+        state.typingTimer = setTimeout(stopTyping, 2000);
+      };
+
+      /* ---------------- socket ---------------- */
+
+      const banner = (text) => {
+        const b = $("socketBanner");
+        b.textContent = text;
+        b.classList.toggle("hidden", !text);
+      };
+
+      const connectSocket = () => {
+        if (typeof io === "undefined") {
+          banner(
+            "Không tải được Socket.IO client. Realtime tắt, REST vẫn chạy — cần chạy backend ở local.",
+          );
+          return;
+        }
+
+        const socket = io("/chat", {
+          auth: (cb) => cb({ token: state.token }),
+          withCredentials: true,
+        });
+        state.socket = socket;
+
+        socket.on("connect", () => banner(""));
+
+        socket.on("connect_error", async (err) => {
+          if (err.message === "TOKEN_EXPIRED") {
+            try {
+              await refreshToken();
+              socket.connect();
+              return;
+            } catch {
+              logout();
+              return;
+            }
+          }
+          if (err.message === "UNAUTHENTICATED") {
+            logout();
+            return;
+          }
+          banner("Mất kết nối realtime: " + err.message + ". Đang thử lại…");
+        });
+
+        // Server không đặt được lý do disconnect nên báo bằng event riêng.
+        socket.on("auth:expired", async () => {
+          try {
+            await refreshToken();
+            socket.connect();
+          } catch {
+            logout();
+          }
+        });
+
+        socket.on("disconnect", (reason) => {
+          if (reason !== "io client disconnect")
+            banner("Mất kết nối, đang nối lại…");
+        });
+
+        socket.on("message:new", absorb);
+
+        socket.on("typing", ({ userId, isTyping }) => {
+          if (userId !== state.activeId) return;
+          $("dots")?.classList.toggle("hidden", !isTyping);
+        });
+
+        socket.on("message:read", ({ userId, lastReadMessageId, readAt }) => {
+          if (userId !== state.activeId) return;
+          let hit = false;
+          for (const m of state.messages) {
+            if (m._id === lastReadMessageId) hit = true;
+            if (!hit && m.sender === "admin" && !m.readAt) m.readAt = readAt;
+          }
+          renderThread();
+        });
+
+        socket.on("presence", ({ isAdminOnline }) =>
+          $("presenceDot").classList.toggle("on", isAdminOnline),
+        );
+      };
+
+      /* ---------------- session ---------------- */
+
+      const startSession = async () => {
+        const { user } = await api("GET", "/users/me");
+        if (user.role !== "admin") {
+          throw new Error(
+            'Tài khoản này không phải admin. Cần role: "admin" trong database.',
+          );
+        }
+        state.me = user;
+        $("meName").textContent = user.username;
+        $("meEmail").textContent = user.email;
+        fillAvatar($("meAvatar"), user);
+
+        $("login").classList.add("hidden");
+        $("app").classList.remove("hidden");
+
+        await loadConversations();
+        connectSocket();
+      };
+
+      const logout = () => {
+        state.socket?.close();
+        state.socket = null;
+        state.token = null;
+        state.me = null;
+        state.activeId = null;
+        state.conversations = [];
+        state.messages = [];
+        $("app").classList.add("hidden");
+        $("login").classList.remove("hidden");
+      };
+
+      /* ---------------- wiring ---------------- */
+
+      $("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("loginError").textContent = "";
+        $("loginBtn").disabled = true;
+        try {
+          const { accessToken } = await api(
+            "POST",
+            "/auth/sign-in",
+            { email: $("email").value, password: $("password").value },
+            false,
+          );
+          state.token = accessToken;
+          await startSession();
+        } catch (err) {
+          $("loginError").textContent = err.message;
+          state.token = null;
+        } finally {
+          $("loginBtn").disabled = false;
+        }
+      });
+
+      $("logout").addEventListener("click", async () => {
+        try {
+          await api("POST", "/auth/sign-out");
+        } catch {
+          /* hết session rồi thì thôi */
+        }
+        logout();
+      });
+
+      $("back").addEventListener("click", () =>
+        $("app").classList.remove("viewing"),
+      );
+      $("send").addEventListener("click", send);
+      $("input").addEventListener("input", onKeyInput);
+      $("input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          send();
+        }
+      });
+      $("scroller").addEventListener("scroll", () => {
+        if ($("scroller").scrollTop < 40 && state.hasMore) loadOlder();
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && state.activeId) markRead();
+      });
+
+      // Cookie refresh còn sống thì vào thẳng, không cần đăng nhập lại.
+      refreshToken()
+        .then(startSession)
+        .catch(() => {
+          /* chưa có session, hiện form đăng nhập */
+        });
+    </script>
+  </body>
+</html>

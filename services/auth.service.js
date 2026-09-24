@@ -19,8 +19,8 @@ const comparePassword = async (password, userPassword) => {
   return isPasswordCorrect;
 };
 
-const createJWT = ({ _id, email, username, plan }) =>
-  jwt.sign({ sub: _id, email, username, plan }, process.env.JWT_SECRET, {
+const createJWT = ({ _id, email, username, plan, role }) =>
+  jwt.sign({ sub: _id, email, username, plan, role }, process.env.JWT_SECRET, {
     expiresIn: "15m",
   });
 
