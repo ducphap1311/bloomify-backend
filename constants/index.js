@@ -37,3 +37,27 @@ export const BILLING_CYCLES = { MONTHLY: "monthly", YEARLY: "yearly" };
 export const ACTIVE_SUB_STATUSES = ["active", "trialing", "past_due"];
 
 export const STRIPE_EVENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",") ?? [
+  "http://localhost:3000",
+];
+
+export const USER_ROLES = { USER: "user", ADMIN: "admin" };
+
+export const CHAT_SENDERS = { USER: "user", ADMIN: "admin" };
+export const CHAT_TEXT_MAX = 1000;
+export const CHAT_CLIENT_ID_MAX = 64;
+export const CHAT_PAGE_SIZE = 30;
+export const CHAT_PAGE_MAX = 100;
+export const CHAT_CONVERSATIONS_MAX = 100;
+export const CHAT_RATE_LIMIT_MAX = 30;
+export const CHAT_TYPING_TTL_MS = 5 * 1000;
+export const CHAT_NAMESPACE = "/chat";
+export const CHAT_ADMIN_ROOM = "admins";
+
+export const CHAT_ERROR_CODES = {
+  INVALID_TEXT: "INVALID_TEXT",
+  INVALID_CLIENT_ID: "INVALID_CLIENT_ID",
+  INVALID_CURSOR: "INVALID_CURSOR",
+  INVALID_MESSAGE_ID: "INVALID_MESSAGE_ID",
+};

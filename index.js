@@ -1,5 +1,6 @@
 // libs
 import "dotenv/config";
+import http from "node:http";
 import express from "express";
 import cors from "cors";
 import { fileURLToPath } from "url";
@@ -12,6 +13,7 @@ import playlistRouter from "./routes/playlist.route.js";
 import historyRouter from "./routes/history.route.js";
 import userRouter from "./routes/user.route.js";
 import billingRouter from "./routes/billing.route.js";
+import chatRouter from "./routes/chat.route.js";
 // middlewares
 import { errorHandler } from "./middlewares/error-handler.js";
 import notFound from "./middlewares/not-found.js";
@@ -19,6 +21,8 @@ import notFound from "./middlewares/not-found.js";
 import { stripeWebhook } from "./controllers/billing.controller.js";
 // others
 import connectDB from "./config/db.js";
+import { initChatSocket } from "./sockets/chat.socket.js";
+import { allowedOrigins } from "./constants/index.js";
 
 const app = express();
 
@@ -27,9 +31,7 @@ app.disable("x-powered-by");
 app.use(cookieParser());
 app.use(
   cors({
-    origin: process.env.ALLOWED_ORIGINS?.split(",") ?? [
-      "http://localhost:3000",
-    ],
+    origin: allowedOrigins,
     credentials: true,
     exposedHeaders: [
       "Retry-After",
@@ -61,13 +63,19 @@ app.use("/api/v1/playlists", playlistRouter);
 app.use("/api/v1/history", historyRouter);
 app.use("/api/v1/users", userRouter);
 app.use("/api/v1/billing", billingRouter);
+app.use("/api/v1/chat", chatRouter);
+app.use(express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.use(notFound);
 app.use(errorHandler);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = process.env.PORT || 5000;
-  app.listen(port, () => console.log(`Server is listening on port ${port}`));
+  const server = http.createServer(app);
+
+  initChatSocket(server);
+
+  server.listen(port, () => console.log(`Server is listening on port ${port}`));
 }
 
 export default app;
