@@ -41,6 +41,22 @@ export const signIn = async (req, res) => {
   res.status(StatusCodes.ACCEPTED).json({ email, accessToken });
 };
 
+export const signInWithGoogle = async (req, res) => {
+  const { credential } = req.body ?? {};
+
+  if (typeof credential !== "string" || !credential) {
+    throw new BadRequest("credential is required");
+  }
+
+  const { user, accessToken, refreshRaw, linked } =
+    await authService.signInWithGoogle(credential);
+
+  setRefreshCookie(res, refreshRaw);
+  res
+    .status(StatusCodes.ACCEPTED)
+    .json({ email: user.email, accessToken, linked });
+};
+
 export const refresh = async (req, res) => {
   const raw = req.cookies[REFRESH_COOKIE];
 

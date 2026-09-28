@@ -6,6 +6,8 @@ import User from "../models/user.model.js";
 import RefreshToken from "../models/refresh-token.js";
 // errors
 import { Unauthenticated } from "../errors/index.js";
+// config
+import { verifyGoogleCredential } from "../config/google.js";
 // utils
 import { generateRefreshToken, hashToken } from "../utils/auth.js";
 // others
@@ -117,10 +119,58 @@ const issueRefreshToken = async (userId) => {
   return raw;
 };
 
+const usernameFromGoogle = ({ name, email }) =>
+  (name?.trim() || email.split("@")[0]).slice(0, 50);
+
+const signInWithGooglePayload = async ({ sub, email, name, picture }) => {
+  const normalizedEmail = email.toLowerCase();
+
+  let user = await User.findOne({ googleId: sub });
+  let linked = false;
+
+  if (!user) {
+    user = await User.findOne({ email: normalizedEmail });
+
+    if (user) {
+      user.googleId = sub;
+      user.avatarUrl ??= picture ?? null;
+      await user.save();
+      linked = true;
+    }
+  }
+
+  if (!user) {
+    try {
+      user = await User.create({
+        username: usernameFromGoogle({ name, email: normalizedEmail }),
+        email: normalizedEmail,
+        googleId: sub,
+        avatarUrl: picture ?? null,
+      });
+    } catch (error) {
+      if (error.code !== 11000 && error.cause?.code !== 11000) throw error;
+
+      user = await User.findOne({ googleId: sub });
+
+      if (!user) throw error;
+    }
+  }
+
+  const accessToken = createJWT(user);
+  const refreshRaw = await issueRefreshToken(user._id);
+
+  return { user, accessToken, refreshRaw, linked };
+};
+
+const signInWithGoogle = async (credential) =>
+  signInWithGooglePayload(await verifyGoogleCredential(credential));
+
 export {
   comparePassword,
   createJWT,
   signInUser,
+  signInWithGoogle,
+  signInWithGooglePayload,
   issueRefreshToken,
   revokeRefreshToken,
   rotateRefreshToken,
