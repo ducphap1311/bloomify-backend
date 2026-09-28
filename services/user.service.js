@@ -9,7 +9,11 @@ import { BadRequest, NotFound, Unauthenticated } from "../errors/index.js";
 import { hashToken } from "../utils/auth.js";
 import { isImageBuffer, uploadAvatar } from "../utils/upload.js";
 // others
-import { PLANS, USER_ROLES } from "../constants/index.js";
+import {
+  PASSWORD_NOT_SET_CODE,
+  PLANS,
+  USER_ROLES,
+} from "../constants/index.js";
 
 const toProfile = (user) => ({
   _id: user._id,
@@ -84,6 +88,7 @@ const changePassword = async (
   if (!user.password) {
     throw new BadRequest(
       "This account has no password yet. Use forgot-password to set one",
+      PASSWORD_NOT_SET_CODE,
     );
   }
 
