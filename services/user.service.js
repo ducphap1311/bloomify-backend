@@ -18,6 +18,7 @@ const toProfile = (user) => ({
   avatarUrl: user.avatarUrl,
   plan: user.plan ?? PLANS.FREE,
   role: user.role ?? USER_ROLES.USER,
+  googleLinked: Boolean(user.googleId),
   createdAt: user.createdAt ?? user._id.getTimestamp(),
 });
 
@@ -79,6 +80,12 @@ const changePassword = async (
   const user = await User.findById(userId).select("+password");
 
   if (!user) throw new NotFound("User not found");
+
+  if (!user.password) {
+    throw new BadRequest(
+      "This account has no password yet. Use forgot-password to set one",
+    );
+  }
 
   const isCurrentCorrect = await comparePassword(
     currentPassword,

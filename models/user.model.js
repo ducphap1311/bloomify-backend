@@ -43,7 +43,12 @@ const userSchema = new Schema(
         message:
           "Password contains at least 8 characters, including 1 number, 1 uppercase, 1 lowercase,  1 special character",
       },
-      required: [true, "Password is required"],
+      required: [
+        function () {
+          return !this.googleId;
+        },
+        "Password is required",
+      ],
     },
     avatarUrl: {
       type: String,
@@ -64,6 +69,11 @@ const userSchema = new Schema(
       unique: true,
       sparse: true,
     },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
   },
   {
     timestamps: true,
@@ -71,7 +81,7 @@ const userSchema = new Schema(
 );
 
 userSchema.pre("save", async function () {
-  if (!this.isModified("password")) return;
+  if (!this.isModified("password") || !this.password) return;
 
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
