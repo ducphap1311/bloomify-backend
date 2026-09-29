@@ -26,6 +26,8 @@ export const PLANS = { FREE: "free", PREMIUM: "premium" };
 export const PLAN_LIMIT_CODE = "PLAN_LIMIT_REACHED";
 
 export const PASSWORD_NOT_SET_CODE = "PASSWORD_NOT_SET";
+export const PASSWORD_ALREADY_SET_CODE = "PASSWORD_ALREADY_SET";
+export const INVALID_PASSWORD_CODE = "INVALID_PASSWORD";
 
 export const FREE_LIMITS = {
   PLAYLISTS: 5,

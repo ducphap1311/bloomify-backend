@@ -27,6 +27,12 @@ export const updateAvatar = async (req, res) => {
   res.status(StatusCodes.OK).json({ user });
 };
 
+export const setPassword = async (req, res) => {
+  await userService.setPassword(req.user.sub, req.body?.newPassword);
+
+  res.sendStatus(StatusCodes.NO_CONTENT);
+};
+
 export const changePassword = async (req, res) => {
   const { currentPassword, newPassword } = req.body;
 

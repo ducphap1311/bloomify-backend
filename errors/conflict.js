@@ -4,8 +4,9 @@ import { StatusCodes } from "http-status-codes";
 import { CustomError } from "./custom-error.js";
 
 export class Conflict extends CustomError {
-  constructor(message) {
+  constructor(message, code) {
     super(message);
     this.statusCode = StatusCodes.CONFLICT;
+    this.code = code;
   }
 }

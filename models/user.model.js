@@ -11,11 +11,14 @@ const validateEmail = (email) => {
   return emailRegex.test(email);
 };
 
-const isValidPassword = (password) => {
+export const isValidPassword = (password) => {
   const passwordRegex =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
   return passwordRegex.test(password);
 };
+
+export const PASSWORD_RULE_MESSAGE =
+  "Password contains at least 8 characters, including 1 number, 1 uppercase, 1 lowercase, 1 special character";
 
 const userSchema = new Schema(
   {
@@ -40,8 +43,7 @@ const userSchema = new Schema(
       minLength: [8, "Password must be at least 8 characters"],
       validate: {
         validator: isValidPassword,
-        message:
-          "Password contains at least 8 characters, including 1 number, 1 uppercase, 1 lowercase,  1 special character",
+        message: PASSWORD_RULE_MESSAGE,
       },
       required: [
         function () {

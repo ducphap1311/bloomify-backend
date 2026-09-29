@@ -4,6 +4,7 @@ import { Router } from "express";
 import {
   changePassword,
   getMe,
+  setPassword,
   updateAvatar,
   updateProfile,
 } from "../controllers/user.controller.js";
@@ -21,6 +22,9 @@ const passwordLimiter = createRateLimiter({
 userRouter.use(checkAuth);
 userRouter.route("/me").get(getMe).patch(updateProfile);
 userRouter.route("/me/avatar").post(uploadAvatarFile, updateAvatar);
-userRouter.route("/me/password").patch(passwordLimiter, changePassword);
+userRouter
+  .route("/me/password")
+  .patch(passwordLimiter, changePassword)
+  .post(passwordLimiter, setPassword);
 
 export default userRouter;

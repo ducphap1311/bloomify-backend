@@ -1,15 +1,25 @@
 // models
-import User from "../models/user.model.js";
+import User, {
+  isValidPassword,
+  PASSWORD_RULE_MESSAGE,
+} from "../models/user.model.js";
 import RefreshToken from "../models/refresh-token.js";
 // services
 import { comparePassword, createJWT } from "./auth.service.js";
 // errors
-import { BadRequest, NotFound, Unauthenticated } from "../errors/index.js";
+import {
+  BadRequest,
+  Conflict,
+  NotFound,
+  Unauthenticated,
+} from "../errors/index.js";
 // utils
 import { hashToken } from "../utils/auth.js";
 import { isImageBuffer, uploadAvatar } from "../utils/upload.js";
 // others
 import {
+  INVALID_PASSWORD_CODE,
+  PASSWORD_ALREADY_SET_CODE,
   PASSWORD_NOT_SET_CODE,
   PLANS,
   USER_ROLES,
@@ -23,11 +33,12 @@ const toProfile = (user) => ({
   plan: user.plan ?? PLANS.FREE,
   role: user.role ?? USER_ROLES.USER,
   googleLinked: Boolean(user.googleId),
+  hasPassword: Boolean(user.password),
   createdAt: user.createdAt ?? user._id.getTimestamp(),
 });
 
 const getMe = async (userId) => {
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select("+password");
 
   if (!user) throw new NotFound("User not found");
 
@@ -39,7 +50,7 @@ const updateProfile = async (userId, { username }) => {
     throw new BadRequest("Username is required");
   }
 
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select("+password");
 
   if (!user) throw new NotFound("User not found");
 
@@ -56,7 +67,7 @@ const updateAvatar = async (userId, file) => {
     throw new BadRequest("File must be a JPEG, PNG, GIF or WebP image");
   }
 
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select("+password");
 
   if (!user) throw new NotFound("User not found");
 
@@ -87,7 +98,7 @@ const changePassword = async (
 
   if (!user.password) {
     throw new BadRequest(
-      "This account has no password yet. Use forgot-password to set one",
+      "This account has no password yet. Set one first",
       PASSWORD_NOT_SET_CODE,
     );
   }
@@ -114,4 +125,24 @@ const changePassword = async (
   );
 };
 
-export { getMe, updateProfile, updateAvatar, changePassword };
+const setPassword = async (userId, newPassword) => {
+  if (typeof newPassword !== "string" || !isValidPassword(newPassword)) {
+    throw new BadRequest(PASSWORD_RULE_MESSAGE, INVALID_PASSWORD_CODE);
+  }
+
+  const user = await User.findById(userId).select("+password");
+
+  if (!user) throw new NotFound("User not found");
+
+  if (user.password) {
+    throw new Conflict(
+      "This account already has a password",
+      PASSWORD_ALREADY_SET_CODE,
+    );
+  }
+
+  user.password = newPassword;
+  await user.save();
+};
+
+export { getMe, updateProfile, updateAvatar, changePassword, setPassword };
