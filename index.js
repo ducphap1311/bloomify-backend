@@ -5,6 +5,7 @@ import express from "express";
 import cors from "cors";
 import { fileURLToPath } from "url";
 import cookieParser from "cookie-parser";
+import morgan from "morgan";
 // routes
 import songRouter from "./routes/song.route.js";
 import authRouter from "./routes/auth.route.js";
@@ -27,6 +28,8 @@ import { allowedOrigins } from "./constants/index.js";
 const app = express();
 
 app.disable("x-powered-by");
+
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
 app.use(cookieParser());
 app.use(
