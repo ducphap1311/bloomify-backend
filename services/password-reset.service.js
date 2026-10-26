@@ -44,10 +44,6 @@ const requestPasswordReset = async (email) => {
     expiresAt: new Date(Date.now() + OTP_TTL_MS),
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    console.log(`[dev] OTP cho ${user.email}: ${otp}`);
-  }
-
   try {
     await sendOtpEmail(user.email, otp);
   } catch (error) {
