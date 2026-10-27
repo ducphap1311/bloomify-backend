@@ -8,7 +8,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 // errors
-import { ServiceUnavailable } from "../errors/index.js";
+import { Conflict, ServiceUnavailable } from "../errors/index.js";
 // config
 import { getBucket, getS3 } from "../config/s3.js";
 // others
@@ -106,12 +106,27 @@ export const headFile = async (key) => {
   }
 };
 
-export const readFirstBytes = async (key, length) => {
-  const { Body } = await getS3().send(
+const sendIfUnchanged = async (command) => {
+  try {
+    return await getS3().send(command);
+  } catch (error) {
+    if (error.$metadata?.httpStatusCode === 412) {
+      throw new Conflict(
+        "File was changed during processing, please upload again",
+      );
+    }
+
+    throw error;
+  }
+};
+
+export const readFirstBytes = async (key, length, etag) => {
+  const { Body } = await sendIfUnchanged(
     new GetObjectCommand({
       Bucket: getBucket(),
       Key: key,
       Range: `bytes=0-${length - 1}`,
+      IfMatch: etag,
     }),
   );
 
@@ -121,13 +136,14 @@ export const readFirstBytes = async (key, length) => {
 export const deleteFile = (key) =>
   getS3().send(new DeleteObjectCommand({ Bucket: getBucket(), Key: key }));
 
-export const promoteFile = async (fromKey, toKey, metadata) => {
+export const promoteFile = async (fromKey, toKey, etag, metadata) => {
   const bucket = getBucket();
 
-  await getS3().send(
+  await sendIfUnchanged(
     new CopyObjectCommand({
       Bucket: bucket,
       CopySource: `${bucket}/${fromKey}`,
+      CopySourceIfMatch: etag,
       Key: toKey,
       MetadataDirective: "REPLACE",
       ...metadata,

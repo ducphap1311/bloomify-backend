@@ -130,14 +130,20 @@ const confirmAvatar = async (userId, key) => {
     throw new BadRequest("Avatar file has not been uploaded or has expired");
   }
 
-  if (!isImageBuffer(await readFirstBytes(key, IMAGE_SIGNATURE_BYTES))) {
+  const firstBytes = await readFirstBytes(
+    key,
+    IMAGE_SIGNATURE_BYTES,
+    head.ETag,
+  );
+
+  if (!isImageBuffer(firstBytes)) {
     await deleteFile(key);
     throw new BadRequest("File must be a JPEG, PNG, GIF or WebP image");
   }
 
   const avatarKey = key.replace(/^tmp\//, "");
 
-  await promoteFile(key, avatarKey, {
+  await promoteFile(key, avatarKey, head.ETag, {
     ContentType: head.ContentType,
     CacheControl: AVATAR_CACHE_CONTROL,
   });
