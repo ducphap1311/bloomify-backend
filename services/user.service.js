@@ -93,7 +93,6 @@ const updateAvatar = async (userId, file) => {
 };
 
 const AVATAR_TMP_PREFIX = "tmp/avatars";
-// Mỗi lần upload là một key mới (có uuid) nên file không bao giờ bị ghi đè -> cache vĩnh viễn được
 const AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 const createAvatarUpload = async (userId, contentType) => {
@@ -150,7 +149,6 @@ const confirmAvatar = async (userId, key) => {
   await user.save();
 
   if (oldKey) {
-    // Xoá ảnh cũ thất bại chỉ để lại file thừa, không cần làm fail request
     await deleteFile(oldKey).catch((error) =>
       console.warn(
         `[avatar] Can not delete old image ${oldKey}: ${error.message}`,
