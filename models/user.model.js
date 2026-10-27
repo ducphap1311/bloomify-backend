@@ -56,6 +56,10 @@ const userSchema = new Schema(
       type: String,
       default: null,
     },
+    avatarKey: {
+      type: String,
+      default: null,
+    },
     plan: {
       type: String,
       enum: Object.values(PLANS),

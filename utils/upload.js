@@ -1,7 +1,18 @@
 // libs
 import { v2 as cloudinary } from "cloudinary";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+} from "@aws-sdk/client-s3";
+import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 // errors
 import { ServiceUnavailable } from "../errors/index.js";
+// config
+import { getBucket, getS3 } from "../config/s3.js";
+// others
+import { PRESIGNED_UPLOAD_TTL_SECONDS } from "../constants/index.js";
 
 const CLOUDINARY_KEYS = [
   "CLOUDINARY_CLOUD_NAME",
@@ -13,8 +24,8 @@ const missingKeys = CLOUDINARY_KEYS.filter((key) => !process.env[key]);
 
 if (missingKeys.length) {
   console.warn(
-    `[upload] Cloudinary chua duoc cau hinh, thieu: ${missingKeys.join(", ")}. ` +
-      `Endpoint POST /users/me/avatar se tra 503.`,
+    `[upload] Cloudinary not config, missing: ${missingKeys.join(", ")}. ` +
+      `Endpoint POST /users/me/avatar return 503.`,
   );
 } else {
   cloudinary.config({
@@ -28,8 +39,10 @@ const PNG = [0x89, 0x50, 0x4e, 0x47];
 const JPEG = [0xff, 0xd8, 0xff];
 const GIF = [0x47, 0x49, 0x46, 0x38];
 
+export const IMAGE_SIGNATURE_BYTES = 12;
+
 export const isImageBuffer = (buffer) => {
-  if (!buffer || buffer.length < 12) return false;
+  if (!buffer || buffer.length < IMAGE_SIGNATURE_BYTES) return false;
 
   const isWebp =
     buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
@@ -43,11 +56,6 @@ export const isImageBuffer = (buffer) => {
   );
 };
 
-/**
- * public_id co dinh theo userId + overwrite -> moi user chiem dung 1 file,
- * khong bao gio co anh cu mo coi nen khong can luu publicId de xoa.
- * secure_url van doi moi lan upload nho doan version (/v1788749060/) -> cache-bust.
- */
 export const uploadAvatar = (buffer, userId) =>
   new Promise((resolve, reject) => {
     if (missingKeys.length) {
@@ -73,3 +81,58 @@ export const uploadAvatar = (buffer, userId) =>
 
     stream.end(buffer);
   });
+
+export const createUploadUrl = (key, contentType, maxBytes) =>
+  createPresignedPost(getS3(), {
+    Bucket: getBucket(),
+    Key: key,
+    Conditions: [
+      ["content-length-range", 1, maxBytes],
+      ["eq", "$Content-Type", contentType],
+    ],
+    Fields: { "Content-Type": contentType },
+    Expires: PRESIGNED_UPLOAD_TTL_SECONDS,
+  });
+
+export const headFile = async (key) => {
+  try {
+    return await getS3().send(
+      new HeadObjectCommand({ Bucket: getBucket(), Key: key }),
+    );
+  } catch (error) {
+    if (error.$metadata?.httpStatusCode === 404) return null;
+
+    throw error;
+  }
+};
+
+export const readFirstBytes = async (key, length) => {
+  const { Body } = await getS3().send(
+    new GetObjectCommand({
+      Bucket: getBucket(),
+      Key: key,
+      Range: `bytes=0-${length - 1}`,
+    }),
+  );
+
+  return Buffer.from(await Body.transformToByteArray());
+};
+
+export const deleteFile = (key) =>
+  getS3().send(new DeleteObjectCommand({ Bucket: getBucket(), Key: key }));
+
+export const promoteFile = async (fromKey, toKey, metadata) => {
+  const bucket = getBucket();
+
+  await getS3().send(
+    new CopyObjectCommand({
+      Bucket: bucket,
+      CopySource: `${bucket}/${fromKey}`,
+      Key: toKey,
+      MetadataDirective: "REPLACE",
+      ...metadata,
+    }),
+  );
+
+  await deleteFile(fromKey);
+};

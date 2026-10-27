@@ -1,3 +1,5 @@
+// libs
+import { randomUUID } from "node:crypto";
 // models
 import User, {
   isValidPassword,
@@ -13,11 +15,24 @@ import {
   NotFound,
   Unauthenticated,
 } from "../errors/index.js";
+// config
+import { getPublicUrl } from "../config/s3.js";
 // utils
 import { hashToken } from "../utils/auth.js";
-import { isImageBuffer, uploadAvatar } from "../utils/upload.js";
+import {
+  createUploadUrl,
+  deleteFile,
+  headFile,
+  IMAGE_SIGNATURE_BYTES,
+  isImageBuffer,
+  promoteFile,
+  readFirstBytes,
+  uploadAvatar,
+} from "../utils/upload.js";
 // others
 import {
+  AVATAR_CONTENT_TYPES,
+  AVATAR_MAX_BYTES,
   INVALID_PASSWORD_CODE,
   PASSWORD_ALREADY_SET_CODE,
   PASSWORD_NOT_SET_CODE,
@@ -73,6 +88,75 @@ const updateAvatar = async (userId, file) => {
 
   user.avatarUrl = await uploadAvatar(file.buffer, userId);
   await user.save();
+
+  return toProfile(user);
+};
+
+const AVATAR_TMP_PREFIX = "tmp/avatars";
+// Mỗi lần upload là một key mới (có uuid) nên file không bao giờ bị ghi đè -> cache vĩnh viễn được
+const AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable";
+
+const createAvatarUpload = async (userId, contentType) => {
+  if (!Object.hasOwn(AVATAR_CONTENT_TYPES, contentType)) {
+    throw new BadRequest("File must be a JPEG, PNG, GIF or WebP image");
+  }
+
+  const ext = AVATAR_CONTENT_TYPES[contentType];
+  const key = `${AVATAR_TMP_PREFIX}/${userId}/${randomUUID()}.${ext}`;
+
+  const { url, fields } = await createUploadUrl(
+    key,
+    contentType,
+    AVATAR_MAX_BYTES,
+  );
+
+  return { url, fields, key };
+};
+
+const confirmAvatar = async (userId, key) => {
+  if (
+    typeof key !== "string" ||
+    !key.startsWith(`${AVATAR_TMP_PREFIX}/${userId}/`)
+  ) {
+    throw new BadRequest("Invalid avatar key");
+  }
+
+  const user = await User.findById(userId).select("+password");
+
+  if (!user) throw new NotFound("User not found");
+
+  const head = await headFile(key);
+
+  if (!head) {
+    throw new BadRequest("Avatar file has not been uploaded or has expired");
+  }
+
+  if (!isImageBuffer(await readFirstBytes(key, IMAGE_SIGNATURE_BYTES))) {
+    await deleteFile(key);
+    throw new BadRequest("File must be a JPEG, PNG, GIF or WebP image");
+  }
+
+  const avatarKey = key.replace(/^tmp\//, "");
+
+  await promoteFile(key, avatarKey, {
+    ContentType: head.ContentType,
+    CacheControl: AVATAR_CACHE_CONTROL,
+  });
+
+  const oldKey = user.avatarKey;
+
+  user.avatarKey = avatarKey;
+  user.avatarUrl = getPublicUrl(avatarKey);
+  await user.save();
+
+  if (oldKey) {
+    // Xoá ảnh cũ thất bại chỉ để lại file thừa, không cần làm fail request
+    await deleteFile(oldKey).catch((error) =>
+      console.warn(
+        `[avatar] Can not delete old image ${oldKey}: ${error.message}`,
+      ),
+    );
+  }
 
   return toProfile(user);
 };
@@ -145,4 +229,12 @@ const setPassword = async (userId, newPassword) => {
   await user.save();
 };
 
-export { getMe, updateProfile, updateAvatar, changePassword, setPassword };
+export {
+  getMe,
+  updateProfile,
+  updateAvatar,
+  createAvatarUpload,
+  confirmAvatar,
+  changePassword,
+  setPassword,
+};
