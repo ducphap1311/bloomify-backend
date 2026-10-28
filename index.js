@@ -26,11 +26,9 @@ import { initChatSocket } from "./sockets/chat.socket.js";
 import { allowedOrigins } from "./constants/index.js";
 
 const app = express();
-
 app.disable("x-powered-by");
 
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
-
 app.use(cookieParser());
 app.use(
   cors({
@@ -45,6 +43,7 @@ app.use(
     ],
   }),
 );
+
 app.use("/api/v1/billing/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

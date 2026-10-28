@@ -11,6 +11,7 @@ import { sendPaymentFailedEmail } from "../utils/mailer.js";
 import {
   ACTIVE_SUB_STATUSES,
   BILLING_CYCLES,
+  CHECKOUT_SESSION_TTL_MS,
   PLANS,
 } from "../constants/index.js";
 
@@ -103,6 +104,7 @@ const createCheckoutSession = async (userId, cycle) => {
     subscription_data: { metadata: { userId: String(userId) } },
     success_url: `${clientUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${clientUrl}/billing/cancel`,
+    expires_at: Math.floor((Date.now() + CHECKOUT_SESSION_TTL_MS) / 1000),
   });
 
   return { url: session.url };
@@ -122,26 +124,67 @@ const createPortalSession = async (userId) => {
   return { url: session.url };
 };
 
-const syncFromStripeSubscription = async (stripeSub) => {
-  const userId = await resolveUserId(stripeSub);
+const paidPaymentIntentOf = async (invoiceId) => {
+  if (!invoiceId) return null;
 
-  if (!userId) return null;
+  const { data } = await getStripe().invoicePayments.list({
+    invoice: invoiceId,
+    status: "paid",
+    limit: 1,
+  });
 
+  return idOf(data[0]?.payment?.payment_intent);
+};
+
+const cancelDuplicateSubscription = async (stripeSub, userId, keptId) => {
+  const paymentIntent = await paidPaymentIntentOf(
+    idOf(stripeSub.latest_invoice),
+  );
+
+  if (paymentIntent) {
+    await getStripe().refunds.create(
+      { payment_intent: paymentIntent },
+      { idempotencyKey: `refund-duplicate:${stripeSub.id}` },
+    );
+  }
+
+  await getStripe().subscriptions.cancel(stripeSub.id);
+
+  console.warn(
+    `[billing] canceled duplicate subscription ${stripeSub.id} of user ${userId}, kept ${keptId}`,
+  );
+};
+
+const applySubscription = async (userId, stripeSub) => {
   const status = stripeSub.status;
   const isActive = ACTIVE_SUB_STATUSES.includes(status);
   const existing = await Subscription.findOne({ userId }).lean();
 
-  if (
+  const hasOtherActive =
     existing &&
     existing.stripeSubscriptionId !== stripeSub.id &&
-    ACTIVE_SUB_STATUSES.includes(existing.status) &&
-    !isActive
-  ) {
+    ACTIVE_SUB_STATUSES.includes(existing.status);
+
+  if (hasOtherActive) {
+    if (isActive) {
+      await cancelDuplicateSubscription(
+        stripeSub,
+        userId,
+        existing.stripeSubscriptionId,
+      );
+    }
+
     return null;
   }
 
   await Subscription.findOneAndUpdate(
-    { userId },
+    {
+      userId,
+      $or: [
+        { stripeSubscriptionId: stripeSub.id },
+        { status: { $nin: ACTIVE_SUB_STATUSES } },
+      ],
+    },
     {
       userId,
       stripeSubscriptionId: stripeSub.id,
@@ -162,6 +205,20 @@ const syncFromStripeSubscription = async (stripeSub) => {
   await User.updateOne({ _id: userId }, { plan });
 
   return { userId, plan, status };
+};
+
+const syncFromStripeSubscription = async (stripeSub) => {
+  const userId = await resolveUserId(stripeSub);
+
+  if (!userId) return null;
+
+  try {
+    return await applySubscription(userId, stripeSub);
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+
+    return applySubscription(userId, stripeSub);
+  }
 };
 
 const getSubscription = async (userId) => {

@@ -45,12 +45,10 @@ const messageSchema = new Schema(
 );
 
 messageSchema.index({ userId: 1, createdAt: -1, _id: -1 });
-
 messageSchema.index(
   { userId: 1, clientId: 1 },
   { unique: true, partialFilterExpression: { clientId: { $type: "string" } } },
 );
-
 messageSchema.index({ userId: 1, sender: 1, readAt: 1 });
 
 const Message = mongoose.model("Message", messageSchema);
