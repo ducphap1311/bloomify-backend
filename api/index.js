@@ -1,2 +1,2 @@
 // config vercel
-export { default } from "../index.js";
+export { default } from "../src/app.js";

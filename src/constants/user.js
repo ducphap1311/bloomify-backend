@@ -1,0 +1,5 @@
+export const USER_ROLES = { USER: "user", ADMIN: "admin" };
+
+export const PASSWORD_NOT_SET_CODE = "PASSWORD_NOT_SET";
+export const PASSWORD_ALREADY_SET_CODE = "PASSWORD_ALREADY_SET";
+export const INVALID_PASSWORD_CODE = "INVALID_PASSWORD";
