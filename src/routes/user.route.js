@@ -14,6 +14,14 @@ import {
 import { checkAuth } from "../middlewares/auth.js";
 import { uploadAvatarFile } from "../middlewares/upload.js";
 import { createRateLimiter } from "../middlewares/rate-limit.js";
+import { validate } from "../middlewares/validate.js";
+// validations
+import {
+  avatarUploadUrlBody,
+  changePasswordBody,
+  confirmAvatarBody,
+  updateProfileBody,
+} from "../validations/user.validation.js";
 
 const userRouter = Router();
 
@@ -27,17 +35,28 @@ const avatarUploadLimiter = createRateLimiter({
 });
 
 userRouter.use(checkAuth);
-userRouter.route("/me").get(getMe).patch(updateProfile);
+userRouter
+  .route("/me")
+  .get(getMe)
+  .patch(validate({ body: updateProfileBody }), updateProfile);
 userRouter
   .route("/me/avatar")
   .post(uploadAvatarFile, updateAvatar)
-  .put(confirmAvatar);
+  .put(validate({ body: confirmAvatarBody }), confirmAvatar);
 userRouter
   .route("/me/avatar/upload-url")
-  .post(avatarUploadLimiter, createAvatarUploadUrl);
+  .post(
+    avatarUploadLimiter,
+    validate({ body: avatarUploadUrlBody }),
+    createAvatarUploadUrl,
+  );
 userRouter
   .route("/me/password")
-  .patch(passwordLimiter, changePassword)
+  .patch(
+    passwordLimiter,
+    validate({ body: changePasswordBody }),
+    changePassword,
+  )
   .post(passwordLimiter, setPassword);
 
 export default userRouter;

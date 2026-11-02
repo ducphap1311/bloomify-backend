@@ -1,5 +1,6 @@
 // libs
 import { StatusCodes } from "http-status-codes";
+import * as z from "zod";
 // errors
 import { CustomError } from "../errors/custom-error.js";
 // others
@@ -14,6 +15,21 @@ const handleValidatorError = (err) => {
 
   return {
     msg: Object.values(errors)[0] ?? "Invalid input",
+    errors,
+  };
+};
+
+const handleZodError = (err) => {
+  const errors = {};
+
+  for (const issue of err.issues) {
+    const key = issue.path.join(".") || "input";
+
+    errors[key] ??= issue.message;
+  }
+
+  return {
+    msg: err.issues[0]?.message ?? "Invalid input",
     errors,
   };
 };
@@ -34,6 +50,10 @@ export const errorHandler = (err, req, res, _next) => {
       msg: err.message,
       ...(err.code && { code: err.code }),
     });
+  }
+
+  if (err instanceof z.ZodError) {
+    return res.status(StatusCodes.BAD_REQUEST).json(handleZodError(err));
   }
 
   if (err.name === "ValidationError") {

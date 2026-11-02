@@ -12,6 +12,9 @@ import {
 // middlewares
 import { checkAuth } from "../middlewares/auth.js";
 import { createRateLimiter } from "../middlewares/rate-limit.js";
+import { validate } from "../middlewares/validate.js";
+// validations
+import { checkoutSessionBody } from "../validations/billing.validation.js";
 
 const billingRouter = Router();
 
@@ -24,7 +27,11 @@ billingRouter.use(checkAuth);
 
 billingRouter
   .route("/checkout-session")
-  .post(billingLimiter, createCheckoutSession);
+  .post(
+    billingLimiter,
+    validate({ body: checkoutSessionBody }),
+    createCheckoutSession,
+  );
 billingRouter.route("/subscription").get(getSubscription);
 billingRouter.route("/checkout-session/:id").get(confirmCheckoutSession);
 billingRouter
