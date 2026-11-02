@@ -60,6 +60,7 @@
     "nodemailer": "^9.1.1",
     "socket.io": "^4.8.3",
     "stripe": "^22.6.2",
-    "youtubei.js": "^17.2.0"
+    "youtubei.js": "^17.2.0",
+    "zod": "^4.6.7"
   }
 }
