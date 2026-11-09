@@ -11,9 +11,6 @@ import { verifyGoogleCredential } from "../integrations/google.js";
 import { generateRefreshToken, hashToken } from "../utils/token.js";
 import { REFRESH_TTL_MS, SESSION_TTL_MS } from "../constants/index.js";
 
-const DUMMY_PASSWORD_HASH =
-  "$2b$10$mFNb3SU0WsW1nM8YrsaG8eVdFgQdftMSly9/dVxylEnEUQT4sgj8S";
-
 const comparePassword = async (password, userPassword) => {
   const isPasswordCorrect = await bcrypt.compare(password, userPassword);
   return isPasswordCorrect;
@@ -30,10 +27,7 @@ const signUpUser = ({ username, email, password }) =>
 const signInUser = async ({ email, password }) => {
   const user = await User.findOne({ email: email }).select("+password");
 
-  const isPasswordCorrect = await comparePassword(
-    password,
-    user?.password ?? DUMMY_PASSWORD_HASH,
-  );
+  const isPasswordCorrect = await comparePassword(password, user?.password);
 
   if (!user || !isPasswordCorrect) {
     throw new Unauthenticated("Email or password is incorrect");

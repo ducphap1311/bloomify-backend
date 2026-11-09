@@ -6,7 +6,6 @@ import Song from "../models/song.model.js";
 // services
 import { ensureSong } from "./song.service.js";
 import { attachLikedFlagBySongId } from "./liked-song.service.js";
-import { getLimits } from "./plan.service.js";
 // others
 import { escapeRegex } from "../utils/regex.js";
 import { HISTORY_PAGE_SIZE, HISTORY_WINDOW_MS } from "../constants/index.js";
@@ -14,7 +13,7 @@ import { HISTORY_PAGE_SIZE, HISTORY_WINDOW_MS } from "../constants/index.js";
 const recordPlay = async (userId, track) => {
   const song = await ensureSong(track);
 
-  const result = await History.updateOne(
+  await History.updateOne(
     { userId, songId: song._id },
     {
       $set: { playedAt: new Date() },
@@ -22,22 +21,6 @@ const recordPlay = async (userId, track) => {
     },
     { upsert: true },
   );
-
-  if (result.upsertedCount !== 1) return;
-
-  const limits = await getLimits(userId);
-
-  if (!limits) return;
-
-  const stale = await History.find({ userId })
-    .sort({ playedAt: -1 })
-    .skip(limits.HISTORY_ENTRIES)
-    .select("_id")
-    .lean();
-
-  if (stale.length) {
-    await History.deleteMany({ _id: { $in: stale.map((doc) => doc._id) } });
-  }
 };
 
 const getHistory = async (
