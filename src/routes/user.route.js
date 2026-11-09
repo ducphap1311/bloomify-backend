@@ -27,6 +27,7 @@ const userRouter = Router();
 
 const passwordLimiter = createRateLimiter({
   msg: "Too many password change attempts, please try again in 15 minutes",
+  keyGenerator: (req) => req.user.sub,
 });
 
 const avatarUploadLimiter = createRateLimiter({

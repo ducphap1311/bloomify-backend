@@ -13,6 +13,7 @@ import {
 } from "../controllers/playlist.controller.js";
 // middlewares
 import { checkAuth } from "../middlewares/auth.js";
+import { searchLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
 // others
 import {
@@ -33,7 +34,7 @@ playlistRouter
 
 playlistRouter
   .route("/:id/songs/search")
-  .get(validate({ query: searchQuery }), searchSongsForPlaylist);
+  .get(searchLimiter, validate({ query: searchQuery }), searchSongsForPlaylist);
 playlistRouter
   .route("/:id/songs/reorder")
   .patch(validate({ body: songIdsBody }), reorderPlaylistSongs);

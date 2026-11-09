@@ -21,6 +21,7 @@ const billingRouter = Router();
 const billingLimiter = createRateLimiter({
   limit: 20,
   msg: "Too many billing requests, please try again in 15 minutes",
+  keyGenerator: (req) => req.user.sub,
 });
 
 billingRouter.use(checkAuth);
