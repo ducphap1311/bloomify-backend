@@ -5,7 +5,10 @@ let connectionPromise = null;
 
 const connectDB = (url) => {
   if (!connectionPromise) {
-    connectionPromise = mongoose.connect(url);
+    connectionPromise = mongoose.connect(url).catch((error) => {
+      connectionPromise = null;
+      throw error;
+    });
   }
   return connectionPromise;
 };
