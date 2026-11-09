@@ -6,15 +6,13 @@ import RefreshToken from "../models/refresh-token.model.js";
 import User from "../models/user.model.js";
 // errors
 import { BadRequest, Unauthenticated } from "../errors/index.js";
-// integrations
+// others
 import { sendOtpEmail } from "../integrations/mailer.js";
-// utils
 import {
   generateOtp,
   generateRefreshToken,
   hashToken,
 } from "../utils/token.js";
-// others
 import {
   OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_MS,

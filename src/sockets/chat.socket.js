@@ -3,10 +3,9 @@ import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 // services
 import { getUserRole } from "../services/user.service.js";
-// config
+// others
 import connectDB from "../config/db.js";
 import { allowedOrigins } from "../config/cors.js";
-// others
 import {
   CHAT_ADMIN_ROOM,
   CHAT_NAMESPACE,

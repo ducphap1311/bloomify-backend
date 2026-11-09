@@ -1,6 +1,6 @@
 // libs
 import * as z from "zod";
-// validations
+// others
 import { requiredString } from "./common.validation.js";
 
 const SIGN_IN_REQUIRED = "Email and password are required";

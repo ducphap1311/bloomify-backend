@@ -14,7 +14,7 @@ import {
 // middlewares
 import { checkAuth } from "../middlewares/auth.js";
 import { validate } from "../middlewares/validate.js";
-// validations
+// others
 import {
   keywordQuery,
   searchQuery,

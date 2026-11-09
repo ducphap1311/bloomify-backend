@@ -13,7 +13,7 @@ import {
 import { checkAuth } from "../middlewares/auth.js";
 import { createRateLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
-// validations
+// others
 import { checkoutSessionBody } from "../validations/billing.validation.js";
 
 const billingRouter = Router();

@@ -4,10 +4,9 @@ import Subscription from "../models/subscription.model.js";
 import StripeEvent from "../models/stripe-event.model.js";
 // errors
 import { BadRequest, Conflict, NotFound } from "../errors/index.js";
-// integrations
+// others
 import { getClientUrl, getStripe } from "../integrations/stripe.js";
 import { sendPaymentFailedEmail } from "../integrations/mailer.js";
-// others
 import {
   ACTIVE_SUB_STATUSES,
   BILLING_CYCLES,

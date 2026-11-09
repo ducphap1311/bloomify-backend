@@ -15,7 +15,7 @@ import {
   NotFound,
   Unauthenticated,
 } from "../errors/index.js";
-// integrations
+// others
 import { uploadAvatar } from "../integrations/cloudinary.js";
 import {
   createUploadUrl,
@@ -25,10 +25,8 @@ import {
   promoteFile,
   readFirstBytes,
 } from "../integrations/s3.js";
-// utils
 import { IMAGE_SIGNATURE_BYTES, isImageBuffer } from "../utils/image.js";
 import { hashToken } from "../utils/token.js";
-// others
 import {
   AVATAR_CONTENT_TYPES,
   AVATAR_MAX_BYTES,

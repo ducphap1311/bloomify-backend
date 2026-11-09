@@ -6,11 +6,9 @@ import User from "../models/user.model.js";
 import RefreshToken from "../models/refresh-token.model.js";
 // errors
 import { Unauthenticated } from "../errors/index.js";
-// integrations
-import { verifyGoogleCredential } from "../integrations/google.js";
-// utils
-import { generateRefreshToken, hashToken } from "../utils/token.js";
 // others
+import { verifyGoogleCredential } from "../integrations/google.js";
+import { generateRefreshToken, hashToken } from "../utils/token.js";
 import { REFRESH_TTL_MS, SESSION_TTL_MS } from "../constants/index.js";
 
 const DUMMY_PASSWORD_HASH =

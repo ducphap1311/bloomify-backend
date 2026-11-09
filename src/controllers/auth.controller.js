@@ -5,9 +5,8 @@ import { BadRequest, Unauthenticated } from "../errors/index.js";
 // services
 import * as authService from "../services/auth.service.js";
 import * as passwordResetService from "../services/password-reset.service.js";
-// utils
-import { clearRefreshCookie, setRefreshCookie } from "../utils/token.js";
 // others
+import { clearRefreshCookie, setRefreshCookie } from "../utils/token.js";
 import { REFRESH_COOKIE } from "../constants/index.js";
 
 export const signUp = async (req, res) => {

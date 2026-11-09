@@ -1,6 +1,6 @@
 // libs
 import * as z from "zod";
-// validations
+// others
 import { keywordQuery } from "./common.validation.js";
 
 export const historyQuery = keywordQuery.extend({

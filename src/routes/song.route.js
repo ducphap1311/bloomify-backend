@@ -5,7 +5,7 @@ import { searchSongs, getSongDetails } from "../controllers/song.controller.js";
 // middlewares
 import { checkAuth } from "../middlewares/auth.js";
 import { validate } from "../middlewares/validate.js";
-// validations
+// others
 import { searchQuery } from "../validations/common.validation.js";
 
 const songRouter = Router();

@@ -1,4 +1,4 @@
-// config
+// others
 import connectDB from "../config/db.js";
 
 export const connectDatabase = async (req, res, next) => {

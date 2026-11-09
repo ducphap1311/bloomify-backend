@@ -2,7 +2,7 @@
 import Song from "../models/song.model.js";
 // errors
 import { BadRequest } from "../errors/bad-request.js";
-// integrations
+// others
 import { getInnertube } from "../integrations/youtube.js";
 
 const searchSongs = async (songName) => {

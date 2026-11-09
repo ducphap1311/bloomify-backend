@@ -15,7 +15,7 @@ import { checkAuth } from "../middlewares/auth.js";
 import { uploadAvatarFile } from "../middlewares/upload.js";
 import { createRateLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
-// validations
+// others
 import {
   avatarUploadUrlBody,
   changePasswordBody,

@@ -1,8 +1,7 @@
 // libs
 import * as z from "zod";
-// validations
-import { requiredString } from "./common.validation.js";
 // others
+import { requiredString } from "./common.validation.js";
 import { AVATAR_CONTENT_TYPES } from "../constants/index.js";
 
 const PASSWORDS_REQUIRED = "Current password and new password are required";

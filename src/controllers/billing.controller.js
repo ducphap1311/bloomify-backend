@@ -2,7 +2,7 @@
 import { StatusCodes } from "http-status-codes";
 // services
 import * as billingService from "../services/billing.service.js";
-// integrations
+// others
 import { getStripe } from "../integrations/stripe.js";
 
 export const createCheckoutSession = async (req, res) => {

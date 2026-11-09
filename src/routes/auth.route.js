@@ -14,7 +14,7 @@ import {
 // middlewares
 import { createRateLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
-// validations
+// others
 import {
   forgotPasswordBody,
   googleSignInBody,

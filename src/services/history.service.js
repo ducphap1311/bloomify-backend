@@ -7,9 +7,8 @@ import Song from "../models/song.model.js";
 import { ensureSong } from "./song.service.js";
 import { attachLikedFlagBySongId } from "./liked-song.service.js";
 import { getLimits } from "./plan.service.js";
-// utils
-import { escapeRegex } from "../utils/regex.js";
 // others
+import { escapeRegex } from "../utils/regex.js";
 import { HISTORY_PAGE_SIZE, HISTORY_WINDOW_MS } from "../constants/index.js";
 
 const recordPlay = async (userId, track) => {

@@ -12,7 +12,7 @@ import { billingWebhookRouter } from "./routes/billing.route.js";
 import { connectDatabase } from "./middlewares/connect-db.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import notFound from "./middlewares/not-found.js";
-// config
+// others
 import { corsOptions } from "./config/cors.js";
 
 const app = express();
