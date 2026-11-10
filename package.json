@@ -19,8 +19,7 @@
     "start": "nodemon src/server.js",
     "prepare": "husky",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "backfill:conversations": "node scripts/backfill-conversations.js"
+    "lint:fix": "eslint . --fix"
   },
   "lint-staged": {
     "*.{js,mjs}": [
