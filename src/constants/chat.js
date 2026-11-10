@@ -6,6 +6,7 @@ export const CHAT_PAGE_MAX = 100;
 export const CHAT_CONVERSATIONS_MAX = 100;
 export const CHAT_RATE_LIMIT_MAX = 30;
 export const CHAT_TYPING_TTL_MS = 5 * 1000;
+export const CHAT_TYPING_THROTTLE_MS = 300;
 export const CHAT_NAMESPACE = "/chat";
 export const CHAT_ADMIN_ROOM = "admins";
 

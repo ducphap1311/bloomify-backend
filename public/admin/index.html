@@ -659,6 +659,32 @@
         renderThread({ keepScroll: true });
       };
 
+      const byTime = (a, b) =>
+        a.createdAt.localeCompare(b.createdAt) || a._id.localeCompare(b._id);
+
+      const syncActiveThread = async () => {
+        const userId = state.activeId;
+        const page = await api(
+          "GET",
+          `/chat/admin/conversations/${userId}/messages?limit=${PAGE}`,
+        );
+        if (state.activeId !== userId) return;
+
+        const known = new Map(state.messages.map((m) => [m._id, m]));
+        const overlaps = page.messages.some((m) => known.has(m._id));
+
+        if (!overlaps && page.hasMore) {
+          state.messages = page.messages;
+          state.hasMore = true;
+        } else {
+          for (const m of page.messages) known.set(m._id, m);
+          state.messages = [...known.values()].sort(byTime);
+        }
+
+        renderThread();
+        await markRead();
+      };
+
       const markRead = async () => {
         const last = state.messages.at(-1);
         if (!last) return;
@@ -762,6 +788,15 @@
         b.classList.toggle("hidden", !text);
       };
 
+      const resync = async () => {
+        try {
+          await loadConversations();
+          if (state.activeId) await syncActiveThread();
+        } catch (e) {
+          banner("Không tải lại được dữ liệu: " + e.message);
+        }
+      };
+
       const connectSocket = () => {
         if (typeof io === "undefined") {
           banner(
@@ -776,7 +811,10 @@
         });
         state.socket = socket;
 
-        socket.on("connect", () => banner(""));
+        socket.on("connect", () => {
+          banner("");
+          resync();
+        });
 
         socket.on("connect_error", async (err) => {
           if (err.message === "TOKEN_EXPIRED") {

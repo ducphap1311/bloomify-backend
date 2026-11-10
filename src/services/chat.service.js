@@ -1,6 +1,7 @@
 // libs
 import mongoose from "mongoose";
 // models
+import Conversation from "../models/conversation.model.js";
 import Message from "../models/message.model.js";
 import User from "../models/user.model.js";
 // errors
@@ -97,6 +98,32 @@ const atOrBefore = (cursor) => ({
 
 const NEWEST_FIRST = { createdAt: -1, _id: -1 };
 
+const touchConversation = async (message) => {
+  try {
+    await Conversation.updateOne(
+      {
+        userId: message.userId,
+        $or: [
+          { lastMessageAt: { $lt: message.createdAt } },
+          {
+            lastMessageAt: message.createdAt,
+            lastMessageId: { $lt: message._id },
+          },
+        ],
+      },
+      {
+        $set: {
+          lastMessageId: message._id,
+          lastMessageAt: message.createdAt,
+        },
+      },
+      { upsert: true },
+    );
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+  }
+};
+
 const ensureUser = async (userId) => {
   const user = mongoose.isValidObjectId(userId)
     ? await User.findById(userId).select("_id").lean()
@@ -168,8 +195,12 @@ const sendMessage = async (userId, { text, clientId }) => {
 
     if (!existing) throw error;
 
+    await touchConversation(existing);
+
     return { message: toMessage(existing), created: false };
   }
+
+  await touchConversation(doc);
 
   const message = toMessage(doc);
 
@@ -232,51 +263,40 @@ const markUserMessagesRead = async (userId, cursor) => {
 };
 
 const listConversations = async () => {
-  const rows = await Message.aggregate([
-    { $sort: NEWEST_FIRST },
+  const conversations = await Conversation.find()
+    .sort({ lastMessageAt: -1, lastMessageId: -1 })
+    .limit(CHAT_CONVERSATIONS_MAX)
+    .populate("userId", "username email avatarUrl")
+    .populate("lastMessageId")
+    .lean();
+
+  const rows = conversations.filter((row) => row.userId && row.lastMessageId);
+
+  const unread = await Message.aggregate([
     {
-      $group: {
-        _id: "$userId",
-        lastMessage: { $first: "$$ROOT" },
-        unreadCount: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ["$sender", CHAT_SENDERS.USER] },
-                  { $eq: ["$readAt", null] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
+      $match: {
+        userId: { $in: rows.map((row) => row.userId._id) },
+        sender: CHAT_SENDERS.USER,
+        readAt: null,
       },
     },
-    { $sort: { "lastMessage.createdAt": -1, "lastMessage._id": -1 } },
-    { $limit: CHAT_CONVERSATIONS_MAX },
-    {
-      $lookup: {
-        from: User.collection.name,
-        localField: "_id",
-        foreignField: "_id",
-        as: "user",
-      },
-    },
-    { $unwind: "$user" },
+    { $group: { _id: "$userId", count: { $sum: 1 } } },
   ]);
 
-  return rows.map((row) => ({
-    userId: String(row._id),
+  const unreadByUserId = new Map(
+    unread.map((row) => [String(row._id), row.count]),
+  );
+
+  return rows.map(({ userId: user, lastMessageId: lastMessage }) => ({
+    userId: String(user._id),
     user: {
-      _id: String(row.user._id),
-      username: row.user.username,
-      email: row.user.email,
-      avatarUrl: row.user.avatarUrl ?? null,
+      _id: String(user._id),
+      username: user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl ?? null,
     },
-    lastMessage: toMessage(row.lastMessage),
-    unreadCount: row.unreadCount,
+    lastMessage: toMessage(lastMessage),
+    unreadCount: unreadByUserId.get(String(user._id)) ?? 0,
   }));
 };
 
@@ -293,6 +313,7 @@ const sendAdminMessage = async (userId, { text }) => {
     text: safeText,
   });
 
+  await touchConversation(doc);
   await markUserMessagesRead(ownerId);
 
   const message = toMessage(doc);

@@ -9,6 +9,7 @@ import { allowedOrigins } from "../config/cors.js";
 import {
   CHAT_ADMIN_ROOM,
   CHAT_NAMESPACE,
+  CHAT_TYPING_THROTTLE_MS,
   CHAT_TYPING_TTL_MS,
   USER_ROLES,
 } from "../constants/index.js";
@@ -96,10 +97,29 @@ const relayTyping = (direction, userId, isTyping) => {
   );
 };
 
+const createTypingThrottle = () => {
+  let typing = false;
+  let typingAt = 0;
+
+  return (isTyping) => {
+    const now = Date.now();
+
+    if (isTyping ? now - typingAt < CHAT_TYPING_THROTTLE_MS : !typing) {
+      return false;
+    }
+
+    typing = isTyping;
+    if (isTyping) typingAt = now;
+
+    return true;
+  };
+};
+
 const onConnection = (socket) => {
   const { userId, role, exp } = socket.data;
   const isAdmin = role === USER_ROLES.ADMIN;
   const adminsBefore = adminCount();
+  const allowTyping = createTypingThrottle();
 
   socket.join(roomOfUser(userId));
 
@@ -123,7 +143,11 @@ const onConnection = (socket) => {
   socket.on("typing", (payload) => {
     const isTyping = payload?.isTyping === true;
 
-    if (!isAdmin) return relayTyping(USER_ROLES.USER, userId, isTyping);
+    if (!isAdmin) {
+      if (!allowTyping(isTyping)) return;
+
+      return relayTyping(USER_ROLES.USER, userId, isTyping);
+    }
 
     if (!payload?.userId) return;
 
