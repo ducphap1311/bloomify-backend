@@ -183,6 +183,19 @@ describe("rotateRefreshToken", () => {
     expect((await tokenOf(otherRaw)).revokedAt).toBeNull();
   });
 
+  it("keeps the other sessions when a signed-out token is presented again", async () => {
+    const user = await createUser();
+    const signedOutRaw = await issueRefreshToken(user._id);
+    const activeRaw = await issueRefreshToken(user._id);
+    await revokeRefreshToken(signedOutRaw);
+
+    await expect(rotateRefreshToken(signedOutRaw)).rejects.toMatchObject(
+      SESSION_ERROR,
+    );
+
+    expect((await tokenOf(activeRaw)).revokedAt).toBeNull();
+  });
+
   it("rejects an unknown token", async () => {
     await expect(rotateRefreshToken("not-a-real-token")).rejects.toMatchObject(
       SESSION_ERROR,
