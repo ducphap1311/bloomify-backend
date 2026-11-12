@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
+import Stripe from "stripe";
 import { vi } from "vitest";
 
+export const WEBHOOK_SECRET = "whsec_test_dummy";
+
 export const stripe = {
+  webhooks: new Stripe("sk_test_dummy").webhooks,
   customers: {
     create: vi.fn(async () => ({ id: `cus_${randomUUID()}` })),
   },
@@ -60,6 +64,15 @@ export const stripeSub = ({
   latest_invoice: `in_${randomUUID()}`,
   ...rest,
 });
+
+export const signedWebhook = (event, secret = WEBHOOK_SECRET) => {
+  const payload = JSON.stringify(event);
+
+  return {
+    payload,
+    signature: stripe.webhooks.generateTestHeaderString({ payload, secret }),
+  };
+};
 
 export const stripeInvalidRequest = () =>
   Object.assign(new Error("No such resource"), {

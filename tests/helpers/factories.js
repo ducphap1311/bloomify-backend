@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import User from "../../src/models/user.model.js";
 import Song from "../../src/models/song.model.js";
+import { createJWT } from "../../src/services/auth.service.js";
 
 export const PASSWORD = "Passw0rd!";
 
@@ -37,6 +38,8 @@ export const makeTrack = (overrides = {}) => {
 
 export const createSongs = (count, overrides = {}) =>
   Song.insertMany(Array.from({ length: count }, () => makeTrack(overrides)));
+
+export const bearer = (user) => `Bearer ${createJWT(user)}`;
 
 export const backdate = (Model, _id, fields) =>
   Model.collection.updateOne({ _id }, { $set: fields });

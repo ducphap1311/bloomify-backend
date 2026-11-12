@@ -31,10 +31,8 @@ export default defineConfig({
           testTimeout: 15000,
           hookTimeout: 60000,
           env: {
-            JWT_SECRET: "test-jwt-secret",
-            STRIPE_PRICE_PREMIUM_MONTHLY: "price_monthly_test",
-            STRIPE_PRICE_PREMIUM_YEARLY: "price_yearly_test",
-            CLIENT_URL: "http://localhost:3000",
+            DOTENV_CONFIG_PATH: ".env.test",
+            DOTENV_CONFIG_QUIET: "true",
           },
         },
       },
