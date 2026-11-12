@@ -75,6 +75,10 @@ export const errorHandler = (err, req, res, _next) => {
     });
   }
 
+  if (err.expose && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ msg: err.message });
+  }
+
   const dupErr =
     err.code === 11000 ? err : err.cause?.code === 11000 ? err.cause : null;
   if (dupErr) {

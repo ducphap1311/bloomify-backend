@@ -27,9 +27,7 @@ const signUpUser = ({ username, email, password }) =>
 const signInUser = async ({ email, password }) => {
   const user = await User.findOne({ email: email }).select("+password");
 
-  const isPasswordCorrect = await comparePassword(password, user?.password);
-
-  if (!user || !isPasswordCorrect) {
+  if (!user?.password || !(await comparePassword(password, user.password))) {
     throw new Unauthenticated("Email or password is incorrect");
   }
 
@@ -46,13 +44,15 @@ const rotateRefreshToken = async (rawOldToken) => {
   if (!stored) throw new Unauthenticated("Invalid or expired session");
 
   if (stored.revokedAt) {
-    await RefreshToken.updateMany(
-      {
-        userId: stored.userId,
-        revokedAt: null,
-      },
-      { revokedAt: new Date() },
-    );
+    if (stored.replacedBy) {
+      await RefreshToken.updateMany(
+        {
+          userId: stored.userId,
+          revokedAt: null,
+        },
+        { revokedAt: new Date() },
+      );
+    }
     throw new Unauthenticated("Invalid or expired session");
   }
 

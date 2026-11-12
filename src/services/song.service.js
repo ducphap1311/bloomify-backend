@@ -42,7 +42,9 @@ const ensureSong = async (track) => {
   try {
     return await Song.create({ videoId, title, author, thumbnail, duration });
   } catch (error) {
-    if (error.code === 11000) return Song.findOne({ videoId });
+    if (error.code === 11000 || error.cause?.code === 11000) {
+      return Song.findOne({ videoId });
+    }
 
     throw error;
   }
