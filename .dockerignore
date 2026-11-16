@@ -1,5 +1,14 @@
 node_modules
 .env
+.env.test
 .husky
 .kilo
 .git
+.github
+tests
+coverage
+api
+vercel.json
+vitest.config.js
+eslint.config.js
+.prettierrc
