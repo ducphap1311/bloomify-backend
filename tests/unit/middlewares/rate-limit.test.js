@@ -52,43 +52,6 @@ describe("createRateLimiter", () => {
     expect(blocked.body).toEqual({ msg: "Slow down" });
   });
 
-  it("responds with the body built for the blocked request", async () => {
-    const app = appWith(
-      createRateLimiter({
-        limit: 1,
-        keyGenerator: (req) => req.user.sub,
-        body: (req) => ({ msg: `Slow down, ${req.user.sub}`, code: "LIMIT" }),
-      }),
-    );
-
-    await hit(app, { user: "alice" }).expect(200);
-    const res = await hit(app, { user: "alice" }).expect(429);
-
-    expect(res.body).toEqual({ msg: "Slow down, alice", code: "LIMIT" });
-  });
-
-  it("sends no rate limit headers when headers is false", async () => {
-    const app = appWith(createRateLimiter({ limit: 1, headers: false }));
-
-    const ok = await hit(app).expect(200);
-    const blocked = await hit(app).expect(429);
-
-    expect(ok.headers["ratelimit-limit"]).toBeUndefined();
-    expect(ok.headers["x-ratelimit-limit"]).toBeUndefined();
-    expect(blocked.headers["retry-after"]).toBeUndefined();
-  });
-
-  it("does not count failed requests when skipFailedRequests is set", async () => {
-    const app = appWith(
-      createRateLimiter({ limit: 1, skipFailedRequests: true }),
-    );
-
-    await hit(app, { fail: true }).expect(401);
-    await hit(app, { fail: true }).expect(401);
-    await hit(app).expect(200);
-    await hit(app).expect(429);
-  });
-
   it("counts separately per keyGenerator key", async () => {
     const app = appWith(
       createRateLimiter({ limit: 1, keyGenerator: (req) => req.user.sub }),

@@ -2,11 +2,49 @@
 import { StatusCodes } from "http-status-codes";
 // services
 import * as assistantService from "../services/assistant.service.js";
+// errors
+import { CustomError } from "../errors/index.js";
+// others
+import { openSse, sendEvent } from "../utils/sse.js";
+
+const STREAM_ERROR_MSG = "Assistant is temporarily unavailable, try later";
 
 export const ask = async (req, res) => {
   const reply = await assistantService.ask(req.user.sub, req.body.question);
 
   res.status(StatusCodes.OK).json(reply);
+};
+
+export const askStream = async (req, res) => {
+  const abort = new AbortController();
+
+  res.on("close", () => {
+    if (!res.writableEnded) abort.abort();
+  });
+
+  try {
+    const { answer, refused } = await assistantService.askStream(
+      req.user.sub,
+      req.body.question,
+      {
+        signal: abort.signal,
+        onStart: () => openSse(res),
+        onText: (text) => sendEvent(res, "delta", { text }),
+      },
+    );
+
+    sendEvent(res, refused ? "refusal" : "done", { answer });
+  } catch (error) {
+    if (!res.headersSent) throw error;
+
+    if (!abort.signal.aborted) {
+      if (!(error instanceof CustomError)) console.error(error);
+
+      sendEvent(res, "error", { msg: STREAM_ERROR_MSG });
+    }
+  }
+
+  res.end();
 };
 
 export const getMessages = async (req, res) => {

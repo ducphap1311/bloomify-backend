@@ -2,9 +2,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import app from "../../../src/app.js";
-import { ASSISTANT_RATE_LIMIT_MAX } from "../../../src/constants/index.js";
+import {
+  ASSISTANT_RATE_LIMIT_MAX,
+  ASSISTANT_REFUSAL_ANSWER,
+} from "../../../src/constants/index.js";
 import { bearer, createUser } from "../../helpers/factories.js";
-import { anthropic, textReply } from "../../helpers/anthropic.js";
+import { anthropic, fakeStream, textReply } from "../../helpers/anthropic.js";
 
 vi.mock("../../../src/integrations/anthropic.js", async () => {
   const helpers = await import("../../helpers/anthropic.js");
@@ -23,9 +26,29 @@ const messagesOf = (user) =>
     .get("/api/v1/assistant/messages")
     .set("Authorization", bearer(user));
 
+const streamAs = (user, body) =>
+  request(app)
+    .post("/api/v1/assistant/ask/stream")
+    .set("Authorization", bearer(user))
+    .send(body);
+
+const eventsOf = (res) =>
+  res.text
+    .trim()
+    .split("\n\n")
+    .map((chunk) => {
+      const [eventLine, dataLine] = chunk.split("\n");
+
+      return {
+        event: eventLine.replace("event: ", ""),
+        data: JSON.parse(dataLine.replace("data: ", "")),
+      };
+    });
+
 describe("assistant routes without a token", () => {
   it.each([
     ["post", "/api/v1/assistant/ask"],
+    ["post", "/api/v1/assistant/ask/stream"],
     ["get", "/api/v1/assistant/messages"],
     ["delete", "/api/v1/assistant/messages"],
   ])("rejects %s %s", async (method, path) => {
@@ -33,6 +56,89 @@ describe("assistant routes without a token", () => {
 
     expect(res.status).toBe(401);
     expect(anthropic.beta.messages.create).not.toHaveBeenCalled();
+    expect(anthropic.beta.messages.stream).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /assistant/ask/stream", () => {
+  it("streams the answer as server-sent events and saves it", async () => {
+    const user = await createUser();
+    anthropic.beta.messages.stream.mockReturnValueOnce(
+      fakeStream(["Premium ", "has no limits."]),
+    );
+
+    const res = await streamAs(user, { question: "What is Premium?" });
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^text\/event-stream/);
+    expect(res.headers["x-accel-buffering"]).toBe("no");
+    expect(eventsOf(res)).toEqual([
+      { event: "delta", data: { text: "Premium " } },
+      { event: "delta", data: { text: "has no limits." } },
+      { event: "done", data: { answer: "Premium has no limits." } },
+    ]);
+    expect((await messagesOf(user)).body.messages).toHaveLength(2);
+  });
+
+  it("sends a refusal event so the partial text can be replaced", async () => {
+    const user = await createUser();
+    anthropic.beta.messages.stream.mockReturnValueOnce(
+      fakeStream(["Partial"], {
+        reply: textReply("Partial", { stop_reason: "refusal" }),
+      }),
+    );
+
+    const res = await streamAs(user, { question: "Something unsafe" });
+
+    expect(eventsOf(res)).toEqual([
+      { event: "delta", data: { text: "Partial" } },
+      { event: "refusal", data: { answer: ASSISTANT_REFUSAL_ANSWER } },
+    ]);
+    expect((await messagesOf(user)).body.messages).toEqual([]);
+  });
+
+  it("sends an error event when Claude fails mid-stream", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = await createUser();
+    anthropic.beta.messages.stream.mockReturnValueOnce(
+      fakeStream(["Partial"], {
+        error: new Anthropic.APIConnectionError({ message: "offline" }),
+      }),
+    );
+
+    const res = await streamAs(user, { question: "Hello" });
+
+    expect(res.status).toBe(200);
+    expect(eventsOf(res)).toEqual([
+      { event: "delta", data: { text: "Partial" } },
+      {
+        event: "error",
+        data: { msg: "Assistant is temporarily unavailable, try later" },
+      },
+    ]);
+  });
+
+  it("answers with JSON when the request fails before the stream starts", async () => {
+    const user = await createUser();
+
+    const res = await streamAs(user, { question: "   " });
+
+    expect(res.status).toBe(400);
+    expect(res.headers["content-type"]).toMatch(/^application\/json/);
+    expect(res.body.msg).toBe("question must be between 1 and 1000 characters");
+    expect(anthropic.beta.messages.stream).not.toHaveBeenCalled();
+  });
+
+  it("shares the per-minute limit with POST /assistant/ask", async () => {
+    const user = await createUser();
+
+    for (let i = 0; i < ASSISTANT_RATE_LIMIT_MAX; i += 1) {
+      await askAs(user, { question: `Question ${i}` });
+    }
+    const blocked = await streamAs(user, { question: "One more" });
+
+    expect(blocked.status).toBe(429);
+    expect(anthropic.beta.messages.stream).not.toHaveBeenCalled();
   });
 });
 

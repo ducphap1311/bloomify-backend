@@ -96,4 +96,19 @@ describe("assistant daily limiter", () => {
     expect(beforeUpgrade).toEqual([200, 200, 429]);
     expect(afterUpgrade).toEqual([200, 429]);
   });
+
+  it("shares the count with the stream endpoint and blocks it with JSON", async () => {
+    const user = await createUser();
+
+    await statusesOf(user, ["Q1", "Q2"]);
+    const blocked = await request(app)
+      .post("/api/v1/assistant/ask/stream")
+      .set("Authorization", bearer(user))
+      .send({ question: "Q3" });
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers["content-type"]).toMatch(/^application\/json/);
+    expect(blocked.body.code).toBe("PLAN_LIMIT_REACHED");
+    expect(anthropic.beta.messages.stream).not.toHaveBeenCalled();
+  });
 });

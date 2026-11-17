@@ -8,14 +8,14 @@ export const ASSISTANT_MAX_TOKENS = 16000;
 export const ASSISTANT_EFFORT = "low";
 export const ASSISTANT_QUESTION_MAX = 1000;
 
-export const ASSISTANT_RATE_LIMIT_MAX = 5;
+export const ASSISTANT_RATE_LIMIT_MAX = 10;
 export const ASSISTANT_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 export const ASSISTANT_DAILY_LIMITS = {
   [PLANS.FREE]: 10,
   [PLANS.PREMIUM]: 50,
 };
-export const ASSISTANT_DAILY_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const ASSISTANT_DAILY_LIMIT_TIMEZONE = "UTC";
+export const ASSISTANT_USAGE_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 
 export const ASSISTANT_ROLES = { USER: "user", ASSISTANT: "assistant" };
 export const ASSISTANT_CONTEXT_MESSAGES = 10;

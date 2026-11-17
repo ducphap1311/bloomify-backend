@@ -1,5 +1,7 @@
 // libs
 import Anthropic from "@anthropic-ai/sdk";
+// services
+import { consumeQuestion, refundQuestion } from "./assistant-usage.service.js";
 // models
 import AssistantMessage from "../models/assistant-message.model.js";
 // errors
@@ -49,32 +51,35 @@ const toContext = (rows) => {
   return rows.slice(start).map(({ role, content }) => ({ role, content }));
 };
 
-const callClaude = async (messages) => {
-  try {
-    return await getAnthropic().beta.messages.create({
-      model: assistantModel(),
-      max_tokens: ASSISTANT_MAX_TOKENS,
-      betas: [ASSISTANT_FALLBACK_BETA],
-      fallbacks: "default",
-      output_config: { effort: ASSISTANT_EFFORT },
-      system: [
-        {
-          type: "text",
-          text: ASSISTANT_SYSTEM_PROMPT,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages,
-    });
-  } catch (error) {
-    if (!(error instanceof Anthropic.APIError)) throw error;
+const conversationFor = async (userId, question) => [
+  ...toContext(await recentMessages(userId, ASSISTANT_CONTEXT_MESSAGES)),
+  { role: ASSISTANT_ROLES.USER, content: question },
+];
 
-    console.error(
-      `Claude API error ${error.status ?? "network"}: ${error.message}`,
-    );
+const requestFor = (messages) => ({
+  model: assistantModel(),
+  max_tokens: ASSISTANT_MAX_TOKENS,
+  betas: [ASSISTANT_FALLBACK_BETA],
+  fallbacks: "default",
+  output_config: { effort: ASSISTANT_EFFORT },
+  system: [
+    {
+      type: "text",
+      text: ASSISTANT_SYSTEM_PROMPT,
+      cache_control: { type: "ephemeral" },
+    },
+  ],
+  messages,
+});
 
-    throw new ServiceUnavailable(UNAVAILABLE_MSG);
-  }
+const toServiceError = (error) => {
+  if (!(error instanceof Anthropic.APIError)) return error;
+
+  console.error(
+    `Claude API error ${error.status ?? "network"}: ${error.message}`,
+  );
+
+  return new ServiceUnavailable(UNAVAILABLE_MSG);
 };
 
 const textOf = (response) =>
@@ -84,18 +89,9 @@ const textOf = (response) =>
     .join("")
     .trim();
 
-const ask = async (userId, question) => {
-  const history = toContext(
-    await recentMessages(userId, ASSISTANT_CONTEXT_MESSAGES),
-  );
-
-  const response = await callClaude([
-    ...history,
-    { role: ASSISTANT_ROLES.USER, content: question },
-  ]);
-
+const saveAnswer = async (userId, question, response) => {
   if (response.stop_reason === "refusal") {
-    return { answer: ASSISTANT_REFUSAL_ANSWER };
+    return { answer: ASSISTANT_REFUSAL_ANSWER, refused: true };
   }
 
   const answer = textOf(response);
@@ -107,8 +103,52 @@ const ask = async (userId, question) => {
     { userId, role: ASSISTANT_ROLES.ASSISTANT, content: answer },
   ]);
 
+  return { answer, refused: false };
+};
+
+const withQuota = async (userId, run, signal) => {
+  const day = await consumeQuestion(userId);
+
+  try {
+    return await run();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+
+    await refundQuestion(userId, day);
+    throw toServiceError(error);
+  }
+};
+
+const ask = async (userId, question) => {
+  const { answer } = await withQuota(userId, async () => {
+    const client = getAnthropic();
+    const messages = await conversationFor(userId, question);
+    const response = await client.beta.messages.create(requestFor(messages));
+
+    return saveAnswer(userId, question, response);
+  });
+
   return { answer };
 };
+
+const askStream = (userId, question, { onStart, onText, signal }) =>
+  withQuota(
+    userId,
+    async () => {
+      const client = getAnthropic();
+      const messages = await conversationFor(userId, question);
+
+      onStart();
+
+      const stream = client.beta.messages.stream(requestFor(messages), {
+        signal,
+      });
+      stream.on("text", onText);
+
+      return saveAnswer(userId, question, await stream.finalMessage());
+    },
+    signal,
+  );
 
 const listMessages = async (userId) => {
   const rows = await recentMessages(userId, ASSISTANT_HISTORY_LIMIT);
@@ -120,4 +160,4 @@ const clearMessages = async (userId) => {
   await AssistantMessage.deleteMany({ userId });
 };
 
-export { ask, clearMessages, listMessages };
+export { ask, askStream, clearMessages, listMessages };

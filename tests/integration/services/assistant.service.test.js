@@ -2,26 +2,36 @@ import Anthropic from "@anthropic-ai/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ask,
+  askStream,
   clearMessages,
   listMessages,
 } from "../../../src/services/assistant.service.js";
 import AssistantMessage from "../../../src/models/assistant-message.model.js";
+import AssistantUsage from "../../../src/models/assistant-usage.model.js";
 import { getAnthropic } from "../../../src/integrations/anthropic.js";
-import { ServiceUnavailable } from "../../../src/errors/index.js";
+import {
+  ServiceUnavailable,
+  TooManyRequests,
+} from "../../../src/errors/index.js";
 import {
   ASSISTANT_CONTEXT_MESSAGES,
+  ASSISTANT_DAILY_LIMITS,
   ASSISTANT_HISTORY_LIMIT,
   ASSISTANT_REFUSAL_ANSWER,
   ASSISTANT_SYSTEM_PROMPT,
 } from "../../../src/constants/index.js";
 import { createUser } from "../../helpers/factories.js";
-import { textReply } from "../../helpers/anthropic.js";
+import { fakeStream, textReply } from "../../helpers/anthropic.js";
 
 vi.mock("../../../src/integrations/anthropic.js", () => ({
   getAnthropic: vi.fn(),
 }));
 
 const create = vi.fn();
+const stream = vi.fn();
+
+const usedToday = async (userId) =>
+  (await AssistantUsage.findOne({ userId }).lean())?.count ?? 0;
 
 const alternating = (count) =>
   Array.from({ length: count }, (_, index) =>
@@ -49,7 +59,7 @@ const savedMessages = async (userId) =>
 
 beforeEach(() => {
   vi.stubEnv("ASSISTANT_MODEL", "");
-  getAnthropic.mockReturnValue({ beta: { messages: { create } } });
+  getAnthropic.mockReturnValue({ beta: { messages: { create, stream } } });
 });
 
 describe("ask", () => {
@@ -173,6 +183,7 @@ describe("ask", () => {
       answer: ASSISTANT_REFUSAL_ANSWER,
     });
     expect(await AssistantMessage.countDocuments()).toBe(0);
+    expect(await usedToday(user._id)).toBe(1);
   });
 
   it("throws ServiceUnavailable and saves nothing when the reply has no text", async () => {
@@ -210,8 +221,31 @@ describe("ask", () => {
       );
       expect(console.error).toHaveBeenCalledOnce();
       expect(await AssistantMessage.countDocuments()).toBe(0);
+      expect(await usedToday(user._id)).toBe(0);
     },
   );
+
+  it("counts each answered question toward the daily limit", async () => {
+    const user = await createUser();
+    create.mockResolvedValue(textReply("Hi"));
+
+    await ask(user._id, "Hello");
+    await ask(user._id, "Hello again");
+
+    expect(await usedToday(user._id)).toBe(2);
+  });
+
+  it("refuses a question over the daily limit without calling Claude", async () => {
+    const user = await createUser();
+    await AssistantUsage.create({
+      userId: user._id,
+      day: new Date().toISOString().slice(0, 10),
+      count: ASSISTANT_DAILY_LIMITS.free,
+    });
+
+    await expect(ask(user._id, "Hello")).rejects.toThrow(TooManyRequests);
+    expect(create).not.toHaveBeenCalled();
+  });
 
   it("rethrows errors that do not come from the Claude API", async () => {
     const user = await createUser();
@@ -222,6 +256,107 @@ describe("ask", () => {
 
     await expect(ask(user._id, "Hello")).rejects.toBe(error);
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("askStream", () => {
+  const streamAsk = (userId, question, signal) => {
+    const events = [];
+    const result = askStream(userId, question, {
+      signal,
+      onStart: () => events.push("start"),
+      onText: (text) => events.push(text),
+    });
+
+    return { events, result };
+  };
+
+  it("streams the text, then saves and returns the answer", async () => {
+    const user = await createUser();
+    const signal = new AbortController().signal;
+    stream.mockReturnValue(fakeStream(["Premium ", "has no limits."]));
+
+    const { events, result } = streamAsk(user._id, "What is Premium?", signal);
+
+    expect(await result).toEqual({
+      answer: "Premium has no limits.",
+      refused: false,
+    });
+    expect(events).toEqual(["start", "Premium ", "has no limits."]);
+    expect(stream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: [{ role: "user", content: "What is Premium?" }],
+      }),
+      { signal },
+    );
+    expect(await savedMessages(user._id)).toEqual([
+      { role: "user", content: "What is Premium?" },
+      { role: "assistant", content: "Premium has no limits." },
+    ]);
+    expect(await usedToday(user._id)).toBe(1);
+  });
+
+  it("reports a refusal without saving it", async () => {
+    const user = await createUser();
+    stream.mockReturnValue(
+      fakeStream(["Partial"], {
+        reply: textReply("Partial", { stop_reason: "refusal" }),
+      }),
+    );
+
+    const { result } = streamAsk(user._id, "Something unsafe");
+
+    expect(await result).toEqual({
+      answer: ASSISTANT_REFUSAL_ANSWER,
+      refused: true,
+    });
+    expect(await AssistantMessage.countDocuments()).toBe(0);
+    expect(await usedToday(user._id)).toBe(1);
+  });
+
+  it("gives the question back when the stream fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = await createUser();
+    stream.mockReturnValue(
+      fakeStream(["Partial"], {
+        error: new Anthropic.APIConnectionError({ message: "offline" }),
+      }),
+    );
+
+    const { result } = streamAsk(user._id, "Hello");
+
+    await expect(result).rejects.toThrow(ServiceUnavailable);
+    expect(await AssistantMessage.countDocuments()).toBe(0);
+    expect(await usedToday(user._id)).toBe(0);
+  });
+
+  it("keeps the question counted when the user leaves mid-stream", async () => {
+    const user = await createUser();
+    const abort = new AbortController();
+    const error = new Anthropic.APIUserAbortError();
+    stream.mockReturnValue(fakeStream(["Partial"], { error }));
+    abort.abort();
+
+    const { result } = streamAsk(user._id, "Hello", abort.signal);
+
+    await expect(result).rejects.toBe(error);
+    expect(await AssistantMessage.countDocuments()).toBe(0);
+    expect(await usedToday(user._id)).toBe(1);
+  });
+
+  it("checks the daily limit before the stream starts", async () => {
+    const user = await createUser();
+    await AssistantUsage.create({
+      userId: user._id,
+      day: new Date().toISOString().slice(0, 10),
+      count: ASSISTANT_DAILY_LIMITS.free,
+    });
+
+    const { events, result } = streamAsk(user._id, "Hello");
+
+    await expect(result).rejects.toThrow(TooManyRequests);
+    expect(events).toEqual([]);
+    expect(stream).not.toHaveBeenCalled();
   });
 });
 

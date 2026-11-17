@@ -10,10 +10,36 @@ export const textReply = (text, overrides = {}) => ({
   ...overrides,
 });
 
+export const fakeStream = (
+  texts,
+  { reply = textReply(texts.join("")), error } = {},
+) => {
+  const listeners = [];
+  const stream = {
+    on: vi.fn((event, listener) => {
+      if (event === "text") listeners.push(listener);
+
+      return stream;
+    }),
+    finalMessage: vi.fn(async () => {
+      for (const text of texts) {
+        listeners.forEach((listener) => listener(text));
+      }
+
+      if (error) throw error;
+
+      return reply;
+    }),
+  };
+
+  return stream;
+};
+
 export const anthropic = {
   beta: {
     messages: {
       create: vi.fn(async () => textReply("Hello from Bloomify")),
+      stream: vi.fn(() => fakeStream(["Hello ", "from Bloomify"])),
     },
   },
 };
