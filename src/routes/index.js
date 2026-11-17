@@ -9,6 +9,7 @@ import historyRouter from "./history.route.js";
 import userRouter from "./user.route.js";
 import billingRouter from "./billing.route.js";
 import chatRouter from "./chat.route.js";
+import assistantRouter from "./assistant.route.js";
 
 const apiRouter = Router();
 
@@ -20,5 +21,6 @@ apiRouter.use("/history", historyRouter);
 apiRouter.use("/users", userRouter);
 apiRouter.use("/billing", billingRouter);
 apiRouter.use("/chat", chatRouter);
+apiRouter.use("/assistant", assistantRouter);
 
 export default apiRouter;
