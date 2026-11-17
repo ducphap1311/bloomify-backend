@@ -5,7 +5,7 @@ import { Forbidden, NotFound } from "../errors/index.js";
 // others
 import { FREE_LIMITS, PLAN_LIMIT_CODE, PLANS } from "../constants/index.js";
 
-const getUserPlan = async (userId) => {
+export const getUserPlan = async (userId) => {
   const user = await User.findById(userId).select("plan").lean();
 
   if (!user) throw new NotFound("User not found");

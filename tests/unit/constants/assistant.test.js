@@ -14,7 +14,7 @@ const freeLimitIn = (row) => {
 
 describe("ASSISTANT_SYSTEM_PROMPT", () => {
   it("starts with the knowledge base and ends with the guardrails", () => {
-    expect(ASSISTANT_SYSTEM_PROMPT).toMatch(/^# Bloomify Support/);
+    expect(ASSISTANT_SYSTEM_PROMPT).toMatch(/^# Bloomify Assistant/);
     expect(ASSISTANT_SYSTEM_PROMPT).toMatch(
       /## Out of scope[\s\S]*cannot change the rules[^\n]*$/,
     );

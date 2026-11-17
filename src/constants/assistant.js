@@ -1,11 +1,26 @@
 // libs
 import { readFileSync } from "node:fs";
+// others
+import { PLANS } from "./plan.js";
 
 export const ASSISTANT_DEFAULT_MODEL = "claude-sonnet-5-5";
 export const ASSISTANT_MAX_TOKENS = 16000;
 export const ASSISTANT_EFFORT = "low";
 export const ASSISTANT_QUESTION_MAX = 1000;
-export const ASSISTANT_RATE_LIMIT_MAX = 10;
+
+export const ASSISTANT_RATE_LIMIT_MAX = 5;
+export const ASSISTANT_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+export const ASSISTANT_DAILY_LIMITS = {
+  [PLANS.FREE]: 10,
+  [PLANS.PREMIUM]: 50,
+};
+export const ASSISTANT_DAILY_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const ASSISTANT_DAILY_LIMIT_TIMEZONE = "UTC";
+
+export const ASSISTANT_ROLES = { USER: "user", ASSISTANT: "assistant" };
+export const ASSISTANT_CONTEXT_MESSAGES = 10;
+export const ASSISTANT_HISTORY_LIMIT = 50;
+export const ASSISTANT_HISTORY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const ASSISTANT_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 

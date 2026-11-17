@@ -8,17 +8,24 @@ export const createRateLimiter = ({
   windowMs = RATE_LIMIT_WINDOW_MS,
   limit = RATE_LIMIT_MAX,
   msg = "Too many requests, please try again later",
+  body,
   keyGenerator,
   skipSuccessfulRequests = false,
+  skipFailedRequests = false,
+  headers = true,
 } = {}) =>
   rateLimit({
     windowMs,
     limit,
-    standardHeaders: true,
+    standardHeaders: headers,
+    legacyHeaders: headers,
     skipSuccessfulRequests,
+    skipFailedRequests,
     ...(keyGenerator && { keyGenerator }),
     handler: (req, res) =>
-      res.status(StatusCodes.TOO_MANY_REQUESTS).json({ msg }),
+      res
+        .status(StatusCodes.TOO_MANY_REQUESTS)
+        .json(body ? body(req) : { msg }),
   });
 
 export const searchLimiter = createRateLimiter({
