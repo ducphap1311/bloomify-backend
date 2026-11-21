@@ -84,7 +84,8 @@ jobs:
             ghcr.io/${{ github.repository }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-    deploy:
+
+  deploy:
     name: Deploy to VPS
     needs: build
     if: github.event_name == 'push'
