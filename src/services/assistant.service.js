@@ -2,6 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 // services
 import { consumeQuestion, refundQuestion } from "./assistant-usage.service.js";
+import { isRagEnabled, searchKnowledge } from "./knowledge.service.js";
 // models
 import AssistantMessage from "../models/assistant-message.model.js";
 // errors
@@ -15,6 +16,7 @@ import {
   ASSISTANT_FALLBACK_BETA,
   ASSISTANT_HISTORY_LIMIT,
   ASSISTANT_MAX_TOKENS,
+  ASSISTANT_RAG_SYSTEM_PROMPT,
   ASSISTANT_REFUSAL_ANSWER,
   ASSISTANT_ROLES,
   ASSISTANT_SYSTEM_PROMPT,
@@ -51,26 +53,65 @@ const toContext = (rows) => {
   return rows.slice(start).map(({ role, content }) => ({ role, content }));
 };
 
-const conversationFor = async (userId, question) => [
-  ...toContext(await recentMessages(userId, ASSISTANT_CONTEXT_MESSAGES)),
-  { role: ASSISTANT_ROLES.USER, content: question },
-];
+const knowledgeFor = async (history, question) => {
+  if (!isRagEnabled()) return null;
 
-const requestFor = (messages) => ({
-  model: assistantModel(),
-  max_tokens: ASSISTANT_MAX_TOKENS,
-  betas: [ASSISTANT_FALLBACK_BETA],
-  fallbacks: "default",
-  output_config: { effort: ASSISTANT_EFFORT },
-  system: [
-    {
-      type: "text",
-      text: ASSISTANT_SYSTEM_PROMPT,
-      cache_control: { type: "ephemeral" },
-    },
-  ],
-  messages,
-});
+  const previous = history.findLast(
+    (message) => message.role === ASSISTANT_ROLES.USER,
+  )?.content;
+
+  try {
+    return await searchKnowledge(
+      [previous, question].filter(Boolean).join("\n"),
+    );
+  } catch (error) {
+    console.error(
+      `[knowledge] search failed, using the full knowledge base: ${error.message}`,
+    );
+
+    return null;
+  }
+};
+
+const withDocs = (chunks, question) => {
+  const docs = chunks
+    .map(
+      ({ section, content }) =>
+        `<doc section="${section}">\n${content}\n</doc>`,
+    )
+    .join("\n");
+
+  return `<docs>\n${docs}\n</docs>\n\n${question}`;
+};
+
+const buildRequest = async (userId, question) => {
+  const history = toContext(
+    await recentMessages(userId, ASSISTANT_CONTEXT_MESSAGES),
+  );
+  const knowledge = await knowledgeFor(history, question);
+
+  return {
+    model: assistantModel(),
+    max_tokens: ASSISTANT_MAX_TOKENS,
+    betas: [ASSISTANT_FALLBACK_BETA],
+    fallbacks: "default",
+    output_config: { effort: ASSISTANT_EFFORT },
+    system: [
+      {
+        type: "text",
+        text: knowledge ? ASSISTANT_RAG_SYSTEM_PROMPT : ASSISTANT_SYSTEM_PROMPT,
+        cache_control: { type: "ephemeral" },
+      },
+    ],
+    messages: [
+      ...history,
+      {
+        role: ASSISTANT_ROLES.USER,
+        content: knowledge ? withDocs(knowledge, question) : question,
+      },
+    ],
+  };
+};
 
 const toServiceError = (error) => {
   if (!(error instanceof Anthropic.APIError)) return error;
@@ -122,8 +163,8 @@ const withQuota = async (userId, run, signal) => {
 const ask = async (userId, question) => {
   const { answer } = await withQuota(userId, async () => {
     const client = getAnthropic();
-    const messages = await conversationFor(userId, question);
-    const response = await client.beta.messages.create(requestFor(messages));
+    const request = await buildRequest(userId, question);
+    const response = await client.beta.messages.create(request);
 
     return saveAnswer(userId, question, response);
   });
@@ -136,13 +177,11 @@ const askStream = (userId, question, { onStart, onText, signal }) =>
     userId,
     async () => {
       const client = getAnthropic();
-      const messages = await conversationFor(userId, question);
+      const request = await buildRequest(userId, question);
 
       onStart();
 
-      const stream = client.beta.messages.stream(requestFor(messages), {
-        signal,
-      });
+      const stream = client.beta.messages.stream(request, { signal });
       stream.on("text", onText);
 
       return saveAnswer(userId, question, await stream.finalMessage());

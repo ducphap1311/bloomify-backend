@@ -9,6 +9,7 @@ import {
 import AssistantMessage from "../../../src/models/assistant-message.model.js";
 import AssistantUsage from "../../../src/models/assistant-usage.model.js";
 import { getAnthropic } from "../../../src/integrations/anthropic.js";
+import { searchKnowledge } from "../../../src/services/knowledge.service.js";
 import {
   ServiceUnavailable,
   TooManyRequests,
@@ -17,6 +18,7 @@ import {
   ASSISTANT_CONTEXT_MESSAGES,
   ASSISTANT_DAILY_LIMITS,
   ASSISTANT_HISTORY_LIMIT,
+  ASSISTANT_RAG_SYSTEM_PROMPT,
   ASSISTANT_REFUSAL_ANSWER,
   ASSISTANT_SYSTEM_PROMPT,
 } from "../../../src/constants/index.js";
@@ -26,6 +28,14 @@ import { fakeStream, textReply } from "../../helpers/anthropic.js";
 vi.mock("../../../src/integrations/anthropic.js", () => ({
   getAnthropic: vi.fn(),
 }));
+
+vi.mock(
+  "../../../src/services/knowledge.service.js",
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    searchKnowledge: vi.fn(),
+  }),
+);
 
 const create = vi.fn();
 const stream = vi.fn();
@@ -59,7 +69,128 @@ const savedMessages = async (userId) =>
 
 beforeEach(() => {
   vi.stubEnv("ASSISTANT_MODEL", "");
+  vi.stubEnv("ASSISTANT_RAG", "off");
   getAnthropic.mockReturnValue({ beta: { messages: { create, stream } } });
+});
+
+describe("ask with RAG", () => {
+  const PLANS_CHUNK = {
+    section: "9. Plans and pricing",
+    content: "Premium costs $4.99/month.",
+    score: 0.82,
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("ASSISTANT_RAG", "on");
+  });
+
+  it("sends only the matching sections with the question", async () => {
+    const user = await createUser();
+    searchKnowledge.mockResolvedValue([PLANS_CHUNK]);
+    create.mockResolvedValue(textReply("$4.99 per month."));
+
+    await ask(user._id, "How much is Premium?");
+
+    const request = create.mock.calls[0][0];
+    expect(request.system[0].text).toBe(ASSISTANT_RAG_SYSTEM_PROMPT);
+    expect(request.messages).toEqual([
+      {
+        role: "user",
+        content:
+          '<docs>\n<doc section="9. Plans and pricing">\nPremium costs $4.99/month.\n</doc>\n</docs>\n\nHow much is Premium?',
+      },
+    ]);
+    expect(await savedMessages(user._id)).toEqual([
+      { role: "user", content: "How much is Premium?" },
+      { role: "assistant", content: "$4.99 per month." },
+    ]);
+  });
+
+  it("searches with the previous question to follow the conversation", async () => {
+    const user = await createUser();
+    await AssistantMessage.collection.insertMany([
+      {
+        userId: user._id,
+        role: "user",
+        content: "How much is Premium?",
+        createdAt: new Date(Date.now() - 2000),
+      },
+      {
+        userId: user._id,
+        role: "assistant",
+        content: "$4.99 per month.",
+        createdAt: new Date(Date.now() - 1000),
+      },
+    ]);
+    searchKnowledge.mockResolvedValue([PLANS_CHUNK]);
+    create.mockResolvedValue(textReply("Click Manage subscription."));
+
+    await ask(user._id, "How do I cancel it?");
+
+    expect(searchKnowledge).toHaveBeenCalledWith(
+      "How much is Premium?\nHow do I cancel it?",
+    );
+  });
+
+  it("sends empty docs when no section matches", async () => {
+    const user = await createUser();
+    searchKnowledge.mockResolvedValue([]);
+    create.mockResolvedValue(textReply("I am not sure."));
+
+    await ask(user._id, "Who won the World Cup?");
+
+    expect(sentMessages().at(-1).content).toBe(
+      "<docs>\n\n</docs>\n\nWho won the World Cup?",
+    );
+  });
+
+  it("falls back to the full knowledge base when the search fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = await createUser();
+    searchKnowledge.mockRejectedValue(new Error("Voyage is down"));
+    create.mockResolvedValue(textReply("$4.99 per month."));
+
+    expect(await ask(user._id, "How much is Premium?")).toEqual({
+      answer: "$4.99 per month.",
+    });
+    expect(create.mock.calls[0][0].system[0].text).toBe(
+      ASSISTANT_SYSTEM_PROMPT,
+    );
+    expect(sentMessages()).toEqual([
+      { role: "user", content: "How much is Premium?" },
+    ]);
+    expect(console.error).toHaveBeenCalledWith(
+      "[knowledge] search failed, using the full knowledge base: Voyage is down",
+    );
+  });
+
+  it("uses the matching sections for streamed answers too", async () => {
+    const user = await createUser();
+    searchKnowledge.mockResolvedValue([PLANS_CHUNK]);
+    stream.mockReturnValue(fakeStream(["$4.99 ", "per month."]));
+
+    await askStream(user._id, "How much is Premium?", {
+      onStart: () => {},
+      onText: () => {},
+    });
+
+    expect(stream.mock.calls[0][0].system[0].text).toBe(
+      ASSISTANT_RAG_SYSTEM_PROMPT,
+    );
+  });
+
+  it("does not search when RAG is off", async () => {
+    vi.stubEnv("ASSISTANT_RAG", "off");
+    const user = await createUser();
+    create.mockResolvedValue(textReply("Hi"));
+
+    await ask(user._id, "Hello");
+
+    expect(searchKnowledge).not.toHaveBeenCalled();
+    expect(create.mock.calls[0][0].system[0].text).toBe(
+      ASSISTANT_SYSTEM_PROMPT,
+    );
+  });
 });
 
 describe("ask", () => {

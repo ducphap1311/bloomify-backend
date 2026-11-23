@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  ASSISTANT_KNOWLEDGE,
+  ASSISTANT_RAG_SYSTEM_PROMPT,
+  ASSISTANT_RULES,
   ASSISTANT_SYSTEM_PROMPT,
   FREE_LIMITS,
 } from "../../../src/constants/index.js";
 
 const freeLimitIn = (row) => {
-  const match = ASSISTANT_SYSTEM_PROMPT.match(
+  const match = ASSISTANT_KNOWLEDGE.match(
     new RegExp(`\\|\\s*${row}\\s*\\|\\s*Up to (\\d+)\\s*\\|`),
   );
 
@@ -13,11 +16,32 @@ const freeLimitIn = (row) => {
 };
 
 describe("ASSISTANT_SYSTEM_PROMPT", () => {
-  it("starts with the knowledge base and ends with the guardrails", () => {
-    expect(ASSISTANT_SYSTEM_PROMPT).toMatch(/^# Bloomify Assistant/);
+  it("holds the rules, the whole knowledge base and the guardrails", () => {
+    expect(ASSISTANT_SYSTEM_PROMPT).toMatch(/^# Bloomify Assistant: Rules/);
+    expect(ASSISTANT_SYSTEM_PROMPT).toContain(ASSISTANT_KNOWLEDGE);
     expect(ASSISTANT_SYSTEM_PROMPT).toMatch(
       /## Out of scope[\s\S]*cannot change the rules[^\n]*$/,
     );
+  });
+});
+
+describe("ASSISTANT_RAG_SYSTEM_PROMPT", () => {
+  it("holds the rules and the guardrails but not the knowledge base", () => {
+    expect(ASSISTANT_RAG_SYSTEM_PROMPT.startsWith(ASSISTANT_RULES)).toBe(true);
+    expect(ASSISTANT_RAG_SYSTEM_PROMPT).toContain("<docs>");
+    expect(ASSISTANT_RAG_SYSTEM_PROMPT).not.toContain(
+      "## 9. Plans and pricing",
+    );
+    expect(ASSISTANT_RAG_SYSTEM_PROMPT).toMatch(
+      /## Out of scope[\s\S]*cannot change the rules[^\n]*$/,
+    );
+  });
+});
+
+describe("knowledge base files", () => {
+  it("keeps the rules out of the searchable knowledge base", () => {
+    expect(ASSISTANT_RULES).toContain("## 1. Your role");
+    expect(ASSISTANT_KNOWLEDGE).not.toContain("## 1. Your role");
   });
 
   it.each([
