@@ -6,10 +6,41 @@ import {
 } from "../../../src/services/song.service.js";
 import { BadRequest } from "../../../src/errors/index.js";
 import { getInnertube } from "../../../src/integrations/youtube.js";
+import { readCache, writeCache } from "../../../src/utils/cache.js";
+import { SONG_SEARCH_CACHE_TTL_SECONDS } from "../../../src/constants/index.js";
 
 vi.mock("../../../src/integrations/youtube.js", () => ({
   getInnertube: vi.fn(),
 }));
+
+vi.mock("../../../src/utils/cache.js", () => ({
+  readCache: vi.fn(),
+  writeCache: vi.fn(),
+}));
+
+const youtubeReturns = (results) => {
+  const search = vi.fn().mockResolvedValue({ results });
+  getInnertube.mockResolvedValue({ search });
+
+  return search;
+};
+
+const VIDEO = {
+  type: "Video",
+  id: "v1",
+  title: { text: "Lạc Trôi" },
+  author: { name: "Sơn Tùng M-TP" },
+  thumbnails: [{ url: "https://img/1.jpg" }],
+  length_text: { text: "4:33" },
+};
+
+const TRACK = {
+  videoId: "v1",
+  title: "Lạc Trôi",
+  author: "Sơn Tùng M-TP",
+  thumbnail: "https://img/1.jpg",
+  duration: "4:33",
+};
 
 const SONGS = [
   { title: "Lạc Trôi", author: "Sơn Tùng M-TP" },
@@ -77,5 +108,40 @@ describe("searchSongs", () => {
       },
       { videoId: "v2", title: "", author: "", thumbnail: "", duration: "" },
     ]);
+  });
+
+  it("returns cached tracks without calling YouTube", async () => {
+    readCache.mockResolvedValueOnce([TRACK]);
+
+    expect(await searchSongs("lac troi")).toEqual([TRACK]);
+    expect(getInnertube).not.toHaveBeenCalled();
+    expect(writeCache).not.toHaveBeenCalled();
+  });
+
+  it("normalizes the query for the cache key and the search", async () => {
+    const search = youtubeReturns([VIDEO]);
+
+    await searchSongs("  Lạc   TRÔI ");
+
+    expect(readCache).toHaveBeenCalledWith("yt:search:v1:lạc trôi");
+    expect(search).toHaveBeenCalledWith("lạc trôi", { type: "video" });
+  });
+
+  it("caches the tracks after a miss", async () => {
+    youtubeReturns([VIDEO]);
+
+    expect(await searchSongs("lac troi")).toEqual([TRACK]);
+    expect(writeCache).toHaveBeenCalledWith(
+      "yt:search:v1:lac troi",
+      [TRACK],
+      SONG_SEARCH_CACHE_TTL_SECONDS,
+    );
+  });
+
+  it("does not cache an empty result", async () => {
+    youtubeReturns([{ type: "Channel", id: "c1" }]);
+
+    expect(await searchSongs("nothing")).toEqual([]);
+    expect(writeCache).not.toHaveBeenCalled();
   });
 });
