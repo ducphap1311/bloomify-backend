@@ -1,35 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import { readCache, writeCache } from "../../../src/utils/cache.js";
-import { getRedis } from "../../../src/integrations/redis.js";
+import { getReadyRedis } from "../../../src/integrations/redis.js";
 
 vi.mock("../../../src/integrations/redis.js", () => ({
-  getRedis: vi.fn(),
+  getReadyRedis: vi.fn(),
 }));
 
 const fakeRedis = (overrides) => ({
-  isReady: true,
   get: vi.fn().mockResolvedValue(null),
   set: vi.fn().mockResolvedValue("OK"),
   ...overrides,
 });
 
 describe("readCache", () => {
-  it("returns null when Redis is not configured", async () => {
-    getRedis.mockReturnValue(null);
+  it("returns null when Redis is unavailable", async () => {
+    getReadyRedis.mockReturnValue(null);
 
     expect(await readCache("key")).toBeNull();
-  });
-
-  it("returns null without asking Redis when it is not ready", async () => {
-    const redis = fakeRedis({ isReady: false });
-    getRedis.mockReturnValue(redis);
-
-    expect(await readCache("key")).toBeNull();
-    expect(redis.get).not.toHaveBeenCalled();
   });
 
   it("returns null on a cache miss", async () => {
-    getRedis.mockReturnValue(fakeRedis());
+    getReadyRedis.mockReturnValue(fakeRedis());
 
     expect(await readCache("key")).toBeNull();
   });
@@ -38,7 +29,7 @@ describe("readCache", () => {
     const redis = fakeRedis({
       get: vi.fn().mockResolvedValue('[{"videoId":"v1"}]'),
     });
-    getRedis.mockReturnValue(redis);
+    getReadyRedis.mockReturnValue(redis);
 
     expect(await readCache("key")).toEqual([{ videoId: "v1" }]);
     expect(redis.get).toHaveBeenCalledWith("key");
@@ -46,7 +37,7 @@ describe("readCache", () => {
 
   it("returns null and warns when Redis fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    getRedis.mockReturnValue(
+    getReadyRedis.mockReturnValue(
       fakeRedis({ get: vi.fn().mockRejectedValue(new Error("timeout")) }),
     );
 
@@ -58,7 +49,7 @@ describe("readCache", () => {
 describe("writeCache", () => {
   it("stores the value as JSON with an expiry in seconds", async () => {
     const redis = fakeRedis();
-    getRedis.mockReturnValue(redis);
+    getReadyRedis.mockReturnValue(redis);
 
     await writeCache("key", [{ videoId: "v1" }], 60);
 
@@ -67,18 +58,15 @@ describe("writeCache", () => {
     });
   });
 
-  it("does nothing when Redis is not ready", async () => {
-    const redis = fakeRedis({ isReady: false });
-    getRedis.mockReturnValue(redis);
+  it("does nothing when Redis is unavailable", async () => {
+    getReadyRedis.mockReturnValue(null);
 
-    await writeCache("key", [], 60);
-
-    expect(redis.set).not.toHaveBeenCalled();
+    await expect(writeCache("key", [], 60)).resolves.toBeUndefined();
   });
 
   it("warns instead of throwing when Redis fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    getRedis.mockReturnValue(
+    getReadyRedis.mockReturnValue(
       fakeRedis({ set: vi.fn().mockRejectedValue(new Error("timeout")) }),
     );
 

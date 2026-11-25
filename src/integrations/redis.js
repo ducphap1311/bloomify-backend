@@ -40,3 +40,9 @@ export const getRedis = () => {
 
   return client;
 };
+
+export const getReadyRedis = () => {
+  const redis = getRedis();
+
+  return redis?.isReady ? redis : null;
+};

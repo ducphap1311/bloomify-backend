@@ -1,14 +1,8 @@
 // others
-import { getRedis } from "../integrations/redis.js";
-
-const readyRedis = () => {
-  const redis = getRedis();
-
-  return redis?.isReady ? redis : null;
-};
+import { getReadyRedis } from "../integrations/redis.js";
 
 export const readCache = async (key) => {
-  const redis = readyRedis();
+  const redis = getReadyRedis();
 
   if (!redis) return null;
 
@@ -23,7 +17,7 @@ export const readCache = async (key) => {
 };
 
 export const writeCache = async (key, value, ttlSeconds) => {
-  const redis = readyRedis();
+  const redis = getReadyRedis();
 
   if (!redis) return;
 

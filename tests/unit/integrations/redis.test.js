@@ -8,11 +8,15 @@ vi.mock("redis", () => ({ createClient }));
 
 const fakeClient = () =>
   Object.assign(new EventEmitter(), {
+    isReady: false,
     connect: vi.fn().mockResolvedValue(),
   });
 
 const loadGetRedis = async () =>
   (await import("../../../src/integrations/redis.js")).getRedis;
+
+const loadGetReadyRedis = async () =>
+  (await import("../../../src/integrations/redis.js")).getReadyRedis;
 
 beforeEach(() => {
   vi.resetModules();
@@ -81,5 +85,27 @@ describe("getRedis", () => {
     expect(error).toHaveBeenLastCalledWith(
       "[redis] Socket closed unexpectedly, retrying",
     );
+  });
+});
+
+describe("getReadyRedis", () => {
+  it("returns null when REDIS_URL is not set", async () => {
+    vi.stubEnv("REDIS_URL", "");
+    const getReadyRedis = await loadGetReadyRedis();
+
+    expect(getReadyRedis()).toBeNull();
+  });
+
+  it("returns null until the client is ready, then the client", async () => {
+    vi.stubEnv("REDIS_URL", "redis://localhost:6379");
+    const client = fakeClient();
+    createClient.mockReturnValue(client);
+    const getReadyRedis = await loadGetReadyRedis();
+
+    expect(getReadyRedis()).toBeNull();
+
+    client.isReady = true;
+
+    expect(getReadyRedis()).toBe(client);
   });
 });

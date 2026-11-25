@@ -7,7 +7,17 @@ import {
 import { BadRequest } from "../../../src/errors/index.js";
 import { getInnertube } from "../../../src/integrations/youtube.js";
 import { readCache, writeCache } from "../../../src/utils/cache.js";
-import { SONG_SEARCH_CACHE_TTL_SECONDS } from "../../../src/constants/index.js";
+import {
+  acquireLock,
+  releaseLock,
+  waitForUnlock,
+} from "../../../src/utils/lock.js";
+import {
+  SONG_SEARCH_CACHE_TTL_SECONDS,
+  SONG_SEARCH_LOCK_TTL_SECONDS,
+  SONG_SEARCH_POLL_MS,
+  SONG_SEARCH_WAIT_MS,
+} from "../../../src/constants/index.js";
 
 vi.mock("../../../src/integrations/youtube.js", () => ({
   getInnertube: vi.fn(),
@@ -16,6 +26,12 @@ vi.mock("../../../src/integrations/youtube.js", () => ({
 vi.mock("../../../src/utils/cache.js", () => ({
   readCache: vi.fn(),
   writeCache: vi.fn(),
+}));
+
+vi.mock("../../../src/utils/lock.js", () => ({
+  acquireLock: vi.fn(),
+  releaseLock: vi.fn(),
+  waitForUnlock: vi.fn(),
 }));
 
 const youtubeReturns = (results) => {
@@ -143,5 +159,78 @@ describe("searchSongs", () => {
 
     expect(await searchSongs("nothing")).toEqual([]);
     expect(writeCache).not.toHaveBeenCalled();
+  });
+});
+
+describe("searchSongs with the lock held by this request", () => {
+  it("searches YouTube, caches the tracks, then releases the lock", async () => {
+    acquireLock.mockResolvedValueOnce("token-a");
+    youtubeReturns([VIDEO]);
+
+    expect(await searchSongs("lac troi")).toEqual([TRACK]);
+    expect(acquireLock).toHaveBeenCalledWith(
+      "yt:search:v1:lac troi",
+      SONG_SEARCH_LOCK_TTL_SECONDS,
+    );
+    expect(releaseLock).toHaveBeenCalledWith(
+      "yt:search:v1:lac troi",
+      "token-a",
+    );
+    expect(writeCache.mock.invocationCallOrder[0]).toBeLessThan(
+      releaseLock.mock.invocationCallOrder[0],
+    );
+    expect(waitForUnlock).not.toHaveBeenCalled();
+  });
+
+  it("uses tracks cached just before the lock was taken", async () => {
+    readCache.mockResolvedValueOnce(null).mockResolvedValueOnce([TRACK]);
+    acquireLock.mockResolvedValueOnce("token-a");
+
+    expect(await searchSongs("lac troi")).toEqual([TRACK]);
+    expect(getInnertube).not.toHaveBeenCalled();
+    expect(releaseLock).toHaveBeenCalledWith(
+      "yt:search:v1:lac troi",
+      "token-a",
+    );
+  });
+
+  it("releases the lock when YouTube fails", async () => {
+    acquireLock.mockResolvedValueOnce("token-a");
+    getInnertube.mockRejectedValueOnce(new Error("YouTube is down"));
+
+    await expect(searchSongs("lac troi")).rejects.toThrow("YouTube is down");
+    expect(releaseLock).toHaveBeenCalledWith(
+      "yt:search:v1:lac troi",
+      "token-a",
+    );
+  });
+});
+
+describe("searchSongs with the lock held by another request", () => {
+  it("waits for the lock and returns the tracks the holder cached", async () => {
+    readCache.mockResolvedValueOnce(null).mockResolvedValueOnce([TRACK]);
+    acquireLock.mockResolvedValueOnce(null);
+
+    expect(await searchSongs("lac troi")).toEqual([TRACK]);
+    expect(waitForUnlock).toHaveBeenCalledWith("yt:search:v1:lac troi", {
+      timeoutMs: SONG_SEARCH_WAIT_MS,
+      intervalMs: SONG_SEARCH_POLL_MS,
+    });
+    expect(getInnertube).not.toHaveBeenCalled();
+    expect(releaseLock).not.toHaveBeenCalled();
+  });
+
+  it("searches YouTube itself when the wait ends without a cache", async () => {
+    acquireLock.mockResolvedValueOnce(null);
+    youtubeReturns([VIDEO]);
+
+    expect(await searchSongs("lac troi")).toEqual([TRACK]);
+    expect(waitForUnlock).toHaveBeenCalled();
+    expect(writeCache).toHaveBeenCalledWith(
+      "yt:search:v1:lac troi",
+      [TRACK],
+      SONG_SEARCH_CACHE_TTL_SECONDS,
+    );
+    expect(releaseLock).not.toHaveBeenCalled();
   });
 });
