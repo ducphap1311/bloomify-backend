@@ -8,6 +8,7 @@ import morgan from "morgan";
 // routes
 import apiRouter from "./routes/index.js";
 import { billingWebhookRouter } from "./routes/billing.route.js";
+import docsRouter from "./routes/docs.route.js";
 // middlewares
 import { connectDatabase } from "./middlewares/connect-db.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -22,6 +23,7 @@ app.set("trust proxy", 1);
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 app.use(cookieParser());
 app.use(cors(corsOptions));
+app.use("/api-docs", docsRouter);
 app.use(connectDatabase);
 
 app.use("/api/v1/billing/webhook", billingWebhookRouter);

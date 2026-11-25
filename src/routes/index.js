@@ -11,16 +11,22 @@ import billingRouter from "./billing.route.js";
 import chatRouter from "./chat.route.js";
 import assistantRouter from "./assistant.route.js";
 
+export const apiRoutes = [
+  { path: "/auth", router: authRouter },
+  { path: "/songs", router: songRouter },
+  { path: "/liked-songs", router: likedSongRouter },
+  { path: "/playlists", router: playlistRouter },
+  { path: "/history", router: historyRouter },
+  { path: "/users", router: userRouter },
+  { path: "/billing", router: billingRouter },
+  { path: "/chat", router: chatRouter },
+  { path: "/assistant", router: assistantRouter },
+];
+
 const apiRouter = Router();
 
-apiRouter.use("/auth", authRouter);
-apiRouter.use("/songs", songRouter);
-apiRouter.use("/liked-songs", likedSongRouter);
-apiRouter.use("/playlists", playlistRouter);
-apiRouter.use("/history", historyRouter);
-apiRouter.use("/users", userRouter);
-apiRouter.use("/billing", billingRouter);
-apiRouter.use("/chat", chatRouter);
-apiRouter.use("/assistant", assistantRouter);
+for (const { path, router } of apiRoutes) {
+  apiRouter.use(path, router);
+}
 
 export default apiRouter;

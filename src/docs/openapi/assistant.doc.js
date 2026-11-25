@@ -1,0 +1,99 @@
+// others
+import {
+  error,
+  errors,
+  fromZod,
+  json,
+  jsonBody,
+  listOf,
+  noContent,
+} from "./helpers.js";
+import { askBody } from "../../validations/assistant.validation.js";
+import {
+  ASSISTANT_DAILY_LIMITS,
+  ASSISTANT_HISTORY_LIMIT,
+  ASSISTANT_RATE_LIMIT_MAX,
+  PLAN_LIMIT_CODE,
+  PLANS,
+} from "../../constants/index.js";
+
+const tags = ["Assistant"];
+
+const limits = `Up to ${ASSISTANT_RATE_LIMIT_MAX} questions per minute, and ${ASSISTANT_DAILY_LIMITS[PLANS.FREE]} (Free) or ${ASSISTANT_DAILY_LIMITS[PLANS.PREMIUM]} (Premium) per day, reset at 00:00 UTC.`;
+
+const askErrors = {
+  429: error(
+    `Too many questions. When a Free user runs out of daily questions, code is ${PLAN_LIMIT_CODE}`,
+  ),
+  503: error("Assistant is not configured or temporarily unavailable"),
+  ...errors(400, 401),
+};
+
+const streamEvents = `Each event is "event: <name>" then "data: <JSON>":
+- delta {"text"}: the next piece of the answer
+- done {"answer"}: the full answer, the stream ends
+- refusal {"answer"}: replace what was shown with this answer, the stream ends
+- error {"msg"}: failed midway, the stream ends
+
+Errors before the stream starts come back as normal JSON errors.`;
+
+export const assistantPaths = {
+  "/assistant/ask": {
+    post: {
+      tags,
+      summary: "Ask Bloomify Assistant",
+      description: limits,
+      requestBody: jsonBody(fromZod(askBody)),
+      responses: {
+        200: json("The answer", {
+          type: "object",
+          properties: { answer: { type: "string" } },
+        }),
+        ...askErrors,
+      },
+    },
+  },
+  "/assistant/ask/stream": {
+    post: {
+      tags,
+      summary: "Ask Bloomify Assistant and stream the answer",
+      description: `${limits} Swagger UI shows the stream only after it ends.`,
+      requestBody: jsonBody(fromZod(askBody)),
+      responses: {
+        200: {
+          description: streamEvents,
+          content: {
+            "text/event-stream": {
+              schema: { type: "string" },
+              example:
+                'event: delta\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"answer":"Hi"}\n\n',
+            },
+          },
+        },
+        ...askErrors,
+      },
+    },
+  },
+  "/assistant/messages": {
+    get: {
+      tags,
+      summary: "List my assistant conversation",
+      description: `The last ${ASSISTANT_HISTORY_LIMIT} messages, oldest first.`,
+      responses: {
+        200: json("Messages", {
+          type: "object",
+          properties: { messages: listOf("AssistantMessage") },
+        }),
+        ...errors(401),
+      },
+    },
+    delete: {
+      tags,
+      summary: "Clear my assistant conversation",
+      responses: {
+        204: noContent("Cleared"),
+        ...errors(401),
+      },
+    },
+  },
+};

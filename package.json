@@ -36,6 +36,7 @@
     ]
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
     "@eslint/js": "^10.0.1",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.8.0",
@@ -71,6 +72,7 @@
     "nodemailer": "^9.1.1",
     "socket.io": "^4.8.3",
     "stripe": "^22.6.2",
+    "swagger-ui-express": "^5.0.1",
     "youtubei.js": "^17.2.0",
     "zod": "^4.6.7"
   }
