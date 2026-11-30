@@ -5,6 +5,10 @@ const { Schema } = mongoose;
 
 const knowledgeChunkSchema = new Schema(
   {
+    source: {
+      type: String,
+      required: true,
+    },
     section: {
       type: String,
       required: true,

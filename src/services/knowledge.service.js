@@ -7,8 +7,9 @@ import connectDB from "../config/db.js";
 import { embed } from "../integrations/voyage.js";
 import { splitIntoChunks } from "../utils/chunk-markdown.js";
 import {
-  ASSISTANT_KNOWLEDGE,
+  KNOWLEDGE_DOCUMENTS,
   KNOWLEDGE_EMBEDDING_DIMENSIONS,
+  KNOWLEDGE_EMBEDDING_MODEL,
   KNOWLEDGE_MIN_SCORE,
   KNOWLEDGE_SEARCH_CANDIDATES,
   KNOWLEDGE_SEARCH_LIMIT,
@@ -32,18 +33,21 @@ const VECTOR_INDEX = {
 
 const textOf = ({ section, content }) => `${section}\n\n${content}`;
 
-const hashOf = (chunk) =>
-  createHash("sha256").update(textOf(chunk)).digest("hex");
+const hashOf = (source, chunk) =>
+  createHash("sha256")
+    .update(`${KNOWLEDGE_EMBEDDING_MODEL}\n${source}\n${textOf(chunk)}`)
+    .digest("hex");
 
 export const isRagEnabled = () => process.env.ASSISTANT_RAG?.trim() === "on";
 
-export const indexKnowledge = async (markdown = ASSISTANT_KNOWLEDGE) => {
+const indexDocument = async ({ source, markdown }) => {
   const chunks = splitIntoChunks(markdown).map((chunk) => ({
     ...chunk,
-    hash: hashOf(chunk),
+    source,
+    hash: hashOf(source, chunk),
   }));
 
-  const known = new Set(await KnowledgeChunk.distinct("hash"));
+  const known = new Set(await KnowledgeChunk.distinct("hash", { source }));
   const fresh = chunks.filter((chunk) => !known.has(chunk.hash));
 
   if (fresh.length > 0) {
@@ -61,6 +65,7 @@ export const indexKnowledge = async (markdown = ASSISTANT_KNOWLEDGE) => {
   }
 
   const { deletedCount } = await KnowledgeChunk.deleteMany({
+    source,
     hash: { $nin: chunks.map((chunk) => chunk.hash) },
   });
 
@@ -69,6 +74,26 @@ export const indexKnowledge = async (markdown = ASSISTANT_KNOWLEDGE) => {
     kept: chunks.length - fresh.length,
     removed: deletedCount,
   };
+};
+
+export const indexKnowledge = async (documents = KNOWLEDGE_DOCUMENTS) => {
+  const total = { added: 0, kept: 0, removed: 0 };
+
+  for (const document of documents) {
+    const { added, kept, removed } = await indexDocument(document);
+
+    total.added += added;
+    total.kept += kept;
+    total.removed += removed;
+  }
+
+  const { deletedCount } = await KnowledgeChunk.deleteMany({
+    source: { $nin: documents.map((document) => document.source) },
+  });
+
+  total.removed += deletedCount;
+
+  return total;
 };
 
 export const ensureVectorIndex = async () => {
