@@ -4,13 +4,15 @@ import Subscription from "../models/subscription.model.js";
 import StripeEvent from "../models/stripe-event.model.js";
 // errors
 import { BadRequest, Conflict, NotFound } from "../errors/index.js";
+// services
+import { queueEmail } from "./email.service.js";
 // others
 import { getClientUrl, getStripe } from "../integrations/stripe.js";
-import { sendPaymentFailedEmail } from "../integrations/mailer.js";
 import {
   ACTIVE_SUB_STATUSES,
   BILLING_CYCLES,
   CHECKOUT_SESSION_TTL_MS,
+  EMAIL_JOBS,
   PLANS,
 } from "../constants/index.js";
 
@@ -348,7 +350,8 @@ const applyWebhookEvent = async (event) => {
       if (!user) return;
 
       await notify(() =>
-        sendPaymentFailedEmail(user.email, {
+        queueEmail(EMAIL_JOBS.PAYMENT_FAILED, {
+          to: user.email,
           nextAttemptAt: invoice.next_payment_attempt
             ? new Date(invoice.next_payment_attempt * 1000)
             : null,

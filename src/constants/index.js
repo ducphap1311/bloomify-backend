@@ -5,6 +5,7 @@ export * from "./chat.js";
 export * from "./history.js";
 export * from "./knowledge.js";
 export * from "./plan.js";
+export * from "./queue.js";
 export * from "./rate-limit.js";
 export * from "./redis.js";
 export * from "./upload.js";

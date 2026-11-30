@@ -88,6 +88,56 @@ describe("getRedis", () => {
   });
 });
 
+describe("createRedis", () => {
+  const loadCreateRedis = async () =>
+    (await import("../../../src/integrations/redis.js")).createRedis;
+
+  it("passes extra options to the client and logs with the given name", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = fakeClient();
+    createClient.mockReturnValue(client);
+    const createRedis = await loadCreateRedis();
+
+    expect(
+      createRedis("redis://localhost:6380", {
+        name: "queue",
+        disableOfflineQueue: true,
+      }),
+    ).toBe(client);
+    expect(createClient).toHaveBeenCalledWith({
+      url: "redis://localhost:6380",
+      disableOfflineQueue: true,
+    });
+
+    client.emit("ready");
+    client.emit("error", new Error("Socket closed unexpectedly"));
+
+    expect(log).toHaveBeenCalledWith("[queue] connected");
+    expect(error).toHaveBeenCalledWith(
+      "[queue] Socket closed unexpectedly, retrying",
+    );
+  });
+
+  it("tracks outages separately for each client", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const first = fakeClient();
+    const second = fakeClient();
+    createClient.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const createRedis = await loadCreateRedis();
+
+    createRedis("redis://localhost:6379", { name: "cache" });
+    createRedis("redis://localhost:6380", { name: "queue" });
+
+    first.emit("error", new Error("down"));
+    second.emit("error", new Error("down"));
+
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledWith("[cache] down, retrying");
+    expect(error).toHaveBeenCalledWith("[queue] down, retrying");
+  });
+});
+
 describe("getReadyRedis", () => {
   it("returns null when REDIS_URL is not set", async () => {
     vi.stubEnv("REDIS_URL", "");

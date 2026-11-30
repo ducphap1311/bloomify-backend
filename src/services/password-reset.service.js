@@ -6,14 +6,16 @@ import RefreshToken from "../models/refresh-token.model.js";
 import User from "../models/user.model.js";
 // errors
 import { BadRequest, Unauthenticated } from "../errors/index.js";
+// services
+import { queueEmail } from "./email.service.js";
 // others
-import { sendOtpEmail } from "../integrations/mailer.js";
 import {
   generateOtp,
   generateRefreshToken,
   hashToken,
 } from "../utils/token.js";
 import {
+  EMAIL_JOBS,
   OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_MS,
   OTP_TTL_MS,
@@ -48,7 +50,7 @@ const requestPasswordReset = async (email) => {
   });
 
   try {
-    await sendOtpEmail(user.email, otp);
+    await queueEmail(EMAIL_JOBS.OTP, { to: user.email, otp });
   } catch (error) {
     await PasswordReset.deleteOne({ _id: record._id });
     throw error;

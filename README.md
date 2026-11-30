@@ -10,6 +10,7 @@ REST API and realtime server for **Bloomify**, a music streaming web app. Users 
 - **Billing**: Stripe Checkout (monthly or yearly), customer portal and webhooks
 - **Support chat**: live chat between users and the support team over Socket.IO, with an admin page at `/admin`
 - **AI assistant**: answers questions about the app using Anthropic Claude, with streaming replies, a daily question quota per plan and optional RAG over a knowledge base
+- **Email queue**: password reset and payment emails are sent in the background with retries
 - **API docs**: OpenAPI 3.1 spec with Swagger UI
 
 ## Tech stack
@@ -19,6 +20,7 @@ REST API and realtime server for **Bloomify**, a music streaming web app. Users 
 | Runtime    | Node.js 24, Express 5 (ES modules)                           |
 | Database   | MongoDB with Mongoose, MongoDB Atlas Vector Search for RAG   |
 | Cache      | Redis (optional)                                             |
+| Queue      | BullMQ on a separate Redis (optional)                        |
 | Realtime   | Socket.IO                                                    |
 | Payments   | Stripe                                                       |
 | AI         | Anthropic Claude, Voyage AI embeddings                       |
@@ -33,7 +35,7 @@ REST API and realtime server for **Bloomify**, a music streaming web app. Users 
 
 - Node.js 24
 - A MongoDB database (local or Atlas)
-- Redis (optional, for the search cache)
+- Redis (optional, for the search cache and the email queue)
 
 ### Install and run
 
@@ -93,6 +95,7 @@ src/
   sockets/        Socket.IO support chat
   utils/          Shared helpers (cache, lock, tokens, ...)
   validations/    Zod request schemas
+  workers/        Background job workers
   app.js          Express app
   server.js       HTTP server and Socket.IO entry point
 tests/
@@ -116,6 +119,16 @@ A test also checks that every Express route is documented in the OpenAPI spec.
 YouTube searches are slow (about 2 seconds), so results are cached in Redis for 6 hours with the cache-aside pattern. Queries are normalized so `Lạc Trôi` and `LẠC   TRÔI` share the same cache entry.
 
 To avoid a cache stampede, only one request per query calls YouTube. It takes a short lock with `SET NX EX`, while other requests for the same query wait for the cache. If Redis is down, the app skips the cache and calls YouTube directly.
+
+## Email queue
+
+Emails are not sent inside the request. The API adds a job to a BullMQ queue and responds right away, then a worker running in the same process sends the email through SMTP. The password reset endpoint went from about 1.6 seconds to about 0.1 seconds.
+
+- Failed sends are retried with exponential backoff: password reset codes 3 times (5s, 10s), payment emails 5 times (1, 2, 4, 8 minutes)
+- Finished jobs are removed right away. Jobs that fail every attempt are kept for 7 days for inspection
+- The queue runs on its own Redis with the `noeviction` policy, so jobs are never evicted, while the cache Redis can evict old keys freely
+- If the queue Redis is down, the email is sent directly, so no email is dropped
+- On shutdown, the worker finishes the jobs in progress before the process exits
 
 ## Deployment
 

@@ -4,24 +4,22 @@ import { createClient } from "redis";
 import { REDIS_COMMAND_TIMEOUT_MS } from "../constants/index.js";
 
 let client;
-let isDown = false;
 
-const createRedis = (url) => {
-  const redis = createClient({
-    url,
-    commandOptions: { timeout: REDIS_COMMAND_TIMEOUT_MS },
-  });
+export const createRedis = (url, { name = "redis", ...options } = {}) => {
+  let isDown = false;
+
+  const redis = createClient({ url, ...options });
 
   redis.on("ready", () => {
     isDown = false;
-    console.log("[redis] connected");
+    console.log(`[${name}] connected`);
   });
 
   redis.on("error", (error) => {
     if (isDown) return;
 
     isDown = true;
-    console.error(`[redis] ${error.code || error.message}, retrying`);
+    console.error(`[${name}] ${error.code || error.message}, retrying`);
   });
 
   redis.connect().catch(() => {});
@@ -36,7 +34,9 @@ export const getRedis = () => {
 
   if (!url) return null;
 
-  client = createRedis(url);
+  client = createRedis(url, {
+    commandOptions: { timeout: REDIS_COMMAND_TIMEOUT_MS },
+  });
 
   return client;
 };
