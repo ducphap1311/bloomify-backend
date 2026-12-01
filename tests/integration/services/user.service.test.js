@@ -2,7 +2,6 @@ import jwt from "jsonwebtoken";
 import { describe, expect, it, vi } from "vitest";
 import {
   changePassword,
-  confirmAvatar,
   getMe,
   getUserRole,
   setPassword,
@@ -17,13 +16,6 @@ import {
 import User from "../../../src/models/user.model.js";
 import RefreshToken from "../../../src/models/refresh-token.model.js";
 import { uploadAvatar } from "../../../src/integrations/cloudinary.js";
-import {
-  deleteFile,
-  headFile,
-  promoteFile,
-  readFirstBytes,
-} from "../../../src/integrations/s3.js";
-import { IMAGE_SIGNATURE_BYTES } from "../../../src/utils/image.js";
 import { hashToken } from "../../../src/utils/token.js";
 import {
   PASSWORD_ALREADY_SET_CODE,
@@ -39,22 +31,11 @@ vi.mock("../../../src/integrations/cloudinary.js", () => ({
   uploadAvatar: vi.fn(),
 }));
 
-vi.mock("../../../src/integrations/s3.js", () => ({
-  createUploadUrl: vi.fn(),
-  deleteFile: vi.fn(async () => {}),
-  getPublicUrl: vi.fn((key) => `https://cdn.test/${key}`),
-  headFile: vi.fn(),
-  promoteFile: vi.fn(async () => {}),
-  readFirstBytes: vi.fn(),
-}));
-
 const NEW_PASSWORD = "N3w-Passw0rd!";
 
 const PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
 ]);
-
-const HEAD = { ETag: '"etag-1"', ContentType: "image/png" };
 
 const passwordOf = async (userId) =>
   (await User.findById(userId).select("+password").lean()).password;
@@ -167,96 +148,6 @@ describe("updateAvatar", () => {
       updateAvatar(new User()._id, { buffer: PNG }),
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(uploadAvatar).not.toHaveBeenCalled();
-  });
-});
-
-describe("confirmAvatar", () => {
-  const tmpKey = (userId, name = "new.png") => `tmp/avatars/${userId}/${name}`;
-
-  it("rejects a key that has not been uploaded", async () => {
-    const user = await createUser();
-    headFile.mockResolvedValue(null);
-
-    await expect(
-      confirmAvatar(String(user._id), tmpKey(user._id)),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "Avatar file has not been uploaded or has expired",
-    });
-    expect(readFirstBytes).not.toHaveBeenCalled();
-  });
-
-  it("deletes an upload that is not really an image", async () => {
-    const user = await createUser();
-    const key = tmpKey(user._id);
-    headFile.mockResolvedValue(HEAD);
-    readFirstBytes.mockResolvedValue(Buffer.from("<?php echo 'hi'; ?>"));
-
-    await expect(confirmAvatar(String(user._id), key)).rejects.toMatchObject({
-      statusCode: 400,
-      message: "File must be a JPEG, PNG, GIF or WebP image",
-    });
-    expect(deleteFile).toHaveBeenCalledWith(key);
-    expect(promoteFile).not.toHaveBeenCalled();
-    expect((await User.findById(user._id).lean()).avatarKey).toBeNull();
-  });
-
-  it("promotes the upload and removes the previous avatar", async () => {
-    const user = await createUser({ avatarKey: "avatars/old.png" });
-    const key = tmpKey(user._id);
-    headFile.mockResolvedValue(HEAD);
-    readFirstBytes.mockResolvedValue(PNG);
-
-    const profile = await confirmAvatar(String(user._id), key);
-
-    const newKey = `avatars/${user._id}/new.png`;
-    const stored = await User.findById(user._id).lean();
-
-    expect(readFirstBytes).toHaveBeenCalledWith(
-      key,
-      IMAGE_SIGNATURE_BYTES,
-      HEAD.ETag,
-    );
-    expect(promoteFile).toHaveBeenCalledWith(key, newKey, HEAD.ETag, {
-      ContentType: "image/png",
-      CacheControl: "public, max-age=31536000, immutable",
-    });
-    expect(stored.avatarKey).toBe(newKey);
-    expect(stored.avatarUrl).toBe(`https://cdn.test/${newKey}`);
-    expect(profile.avatarUrl).toBe(`https://cdn.test/${newKey}`);
-    expect(deleteFile).toHaveBeenCalledWith("avatars/old.png");
-  });
-
-  it("does not delete anything when there was no previous avatar", async () => {
-    const user = await createUser();
-    headFile.mockResolvedValue(HEAD);
-    readFirstBytes.mockResolvedValue(PNG);
-
-    await confirmAvatar(String(user._id), tmpKey(user._id));
-
-    expect(deleteFile).not.toHaveBeenCalled();
-  });
-
-  it("still succeeds when the previous avatar cannot be deleted", async () => {
-    const user = await createUser({ avatarKey: "avatars/old.png" });
-    headFile.mockResolvedValue(HEAD);
-    readFirstBytes.mockResolvedValue(PNG);
-    deleteFile.mockRejectedValueOnce(new Error("S3 is down"));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    await expect(
-      confirmAvatar(String(user._id), tmpKey(user._id)),
-    ).resolves.toHaveProperty("avatarUrl");
-    expect(warn).toHaveBeenCalled();
-  });
-
-  it("reports NotFound for an unknown user before touching S3", async () => {
-    const ghostId = String(new User()._id);
-
-    await expect(confirmAvatar(ghostId, tmpKey(ghostId))).rejects.toMatchObject(
-      { statusCode: 404 },
-    );
-    expect(headFile).not.toHaveBeenCalled();
   });
 });
 

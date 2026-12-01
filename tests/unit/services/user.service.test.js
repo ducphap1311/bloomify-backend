@@ -2,35 +2,19 @@ import mongoose from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 import {
   changePassword,
-  confirmAvatar,
-  createAvatarUpload,
   setPassword,
   updateAvatar,
   updateProfile,
 } from "../../../src/services/user.service.js";
 import { PASSWORD_RULE_MESSAGE } from "../../../src/models/user.model.js";
 import { uploadAvatar } from "../../../src/integrations/cloudinary.js";
-import { createUploadUrl, headFile } from "../../../src/integrations/s3.js";
-import {
-  AVATAR_MAX_BYTES,
-  INVALID_PASSWORD_CODE,
-} from "../../../src/constants/index.js";
+import { INVALID_PASSWORD_CODE } from "../../../src/constants/index.js";
 
 vi.mock("../../../src/integrations/cloudinary.js", () => ({
   uploadAvatar: vi.fn(),
 }));
 
-vi.mock("../../../src/integrations/s3.js", () => ({
-  createUploadUrl: vi.fn(),
-  deleteFile: vi.fn(),
-  getPublicUrl: vi.fn(),
-  headFile: vi.fn(),
-  promoteFile: vi.fn(),
-  readFirstBytes: vi.fn(),
-}));
-
 const userId = new mongoose.Types.ObjectId().toString();
-const otherUserId = new mongoose.Types.ObjectId().toString();
 
 const badRequest = (message, extra = {}) => ({
   statusCode: 400,
@@ -63,56 +47,6 @@ describe("updateAvatar", () => {
       badRequest("File must be a JPEG, PNG, GIF or WebP image"),
     );
     expect(uploadAvatar).not.toHaveBeenCalled();
-  });
-});
-
-describe("createAvatarUpload", () => {
-  it.each(["image/svg+xml", "text/html", "toString", "__proto__"])(
-    "rejects the content type %s",
-    async (contentType) => {
-      await expect(
-        createAvatarUpload(userId, contentType),
-      ).rejects.toMatchObject(
-        badRequest("File must be a JPEG, PNG, GIF or WebP image"),
-      );
-      expect(createUploadUrl).not.toHaveBeenCalled();
-    },
-  );
-
-  it("creates a presigned upload inside the user's own temp folder", async () => {
-    createUploadUrl.mockResolvedValue({
-      url: "https://s3/upload",
-      fields: { key: "k" },
-    });
-
-    const result = await createAvatarUpload(userId, "image/png");
-
-    expect(result.key).toMatch(
-      new RegExp(`^tmp/avatars/${userId}/[0-9a-f-]{36}\\.png$`),
-    );
-    expect(createUploadUrl).toHaveBeenCalledWith(
-      result.key,
-      "image/png",
-      AVATAR_MAX_BYTES,
-    );
-    expect(result).toMatchObject({
-      url: "https://s3/upload",
-      fields: { key: "k" },
-    });
-  });
-});
-
-describe("confirmAvatar", () => {
-  it.each([
-    ["is not a string", 123],
-    ["belongs to another user", `tmp/avatars/${otherUserId}/a.png`],
-    ["is outside the temp folder", `avatars/${userId}/a.png`],
-    ["only shares the userId prefix", `tmp/avatars/${userId}x/a.png`],
-  ])("rejects a key that %s", async (_case, key) => {
-    await expect(confirmAvatar(userId, key)).rejects.toMatchObject(
-      badRequest("Invalid avatar key"),
-    );
-    expect(headFile).not.toHaveBeenCalled();
   });
 });
 

@@ -3,8 +3,6 @@ import { Router } from "express";
 // controllers
 import {
   changePassword,
-  confirmAvatar,
-  createAvatarUploadUrl,
   getMe,
   setPassword,
   updateAvatar,
@@ -17,9 +15,7 @@ import { createRateLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
 // others
 import {
-  avatarUploadUrlBody,
   changePasswordBody,
-  confirmAvatarBody,
   updateProfileBody,
 } from "../validations/user.validation.js";
 
@@ -30,27 +26,12 @@ const passwordLimiter = createRateLimiter({
   keyGenerator: (req) => req.user.sub,
 });
 
-const avatarUploadLimiter = createRateLimiter({
-  msg: "Too many avatar uploads, please try again in 15 minutes",
-  keyGenerator: (req) => req.user.sub,
-});
-
 userRouter.use(checkAuth);
 userRouter
   .route("/me")
   .get(getMe)
   .patch(validate({ body: updateProfileBody }), updateProfile);
-userRouter
-  .route("/me/avatar")
-  .post(uploadAvatarFile, updateAvatar)
-  .put(validate({ body: confirmAvatarBody }), confirmAvatar);
-userRouter
-  .route("/me/avatar/upload-url")
-  .post(
-    avatarUploadLimiter,
-    validate({ body: avatarUploadUrlBody }),
-    createAvatarUploadUrl,
-  );
+userRouter.route("/me/avatar").post(uploadAvatarFile, updateAvatar);
 userRouter
   .route("/me/password")
   .patch(

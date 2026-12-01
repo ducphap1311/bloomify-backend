@@ -27,8 +27,6 @@ const PROTECTED_ROUTES = [
   ["get", "/api/v1/users/me"],
   ["patch", "/api/v1/users/me"],
   ["post", "/api/v1/users/me/avatar"],
-  ["put", "/api/v1/users/me/avatar"],
-  ["post", "/api/v1/users/me/avatar/upload-url"],
   ["patch", "/api/v1/users/me/password"],
   ["post", "/api/v1/users/me/password"],
   ["post", "/api/v1/billing/checkout-session"],

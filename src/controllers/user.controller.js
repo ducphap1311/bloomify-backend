@@ -27,21 +27,6 @@ export const updateAvatar = async (req, res) => {
   res.status(StatusCodes.OK).json({ user });
 };
 
-export const createAvatarUploadUrl = async (req, res) => {
-  const upload = await userService.createAvatarUpload(
-    req.user.sub,
-    req.body?.contentType,
-  );
-
-  res.status(StatusCodes.OK).json(upload);
-};
-
-export const confirmAvatar = async (req, res) => {
-  const user = await userService.confirmAvatar(req.user.sub, req.body?.key);
-
-  res.status(StatusCodes.OK).json({ user });
-};
-
 export const setPassword = async (req, res) => {
   await userService.setPassword(req.user.sub, req.body?.newPassword);
 

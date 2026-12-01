@@ -5,7 +5,6 @@ import RefreshToken from "../../../src/models/refresh-token.model.js";
 import User from "../../../src/models/user.model.js";
 import { issueRefreshToken } from "../../../src/services/auth.service.js";
 import { uploadAvatar } from "../../../src/integrations/cloudinary.js";
-import { createUploadUrl } from "../../../src/integrations/s3.js";
 import { hashToken } from "../../../src/utils/token.js";
 import {
   AVATAR_MAX_BYTES,
@@ -20,18 +19,6 @@ import {
 
 vi.mock("../../../src/integrations/cloudinary.js", () => ({
   uploadAvatar: vi.fn(async () => "https://res.cloudinary.test/avatar.png"),
-}));
-
-vi.mock("../../../src/integrations/s3.js", () => ({
-  createUploadUrl: vi.fn(async () => ({
-    url: "https://s3.test/upload",
-    fields: { key: "k" },
-  })),
-  deleteFile: vi.fn(),
-  getPublicUrl: vi.fn(),
-  headFile: vi.fn(),
-  promoteFile: vi.fn(),
-  readFirstBytes: vi.fn(),
 }));
 
 const NEW_PASSWORD = "N3w-Passw0rd!";
@@ -173,51 +160,6 @@ describe("POST /users/me/avatar", () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ msg: "avatar file is required" });
-  });
-});
-
-describe("POST /users/me/avatar/upload-url", () => {
-  it("returns a presigned upload for an allowed type", async () => {
-    const user = await createUser();
-
-    const res = await request(app)
-      .post("/api/v1/users/me/avatar/upload-url")
-      .set("Authorization", bearer(user))
-      .send({ contentType: "image/png" });
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      url: "https://s3.test/upload",
-      fields: { key: "k" },
-      key: expect.stringMatching(`^tmp/avatars/${user._id}/`),
-    });
-  });
-
-  it("rejects an SVG upload", async () => {
-    const user = await createUser();
-
-    const res = await request(app)
-      .post("/api/v1/users/me/avatar/upload-url")
-      .set("Authorization", bearer(user))
-      .send({ contentType: "image/svg+xml" });
-
-    expect(res.status).toBe(400);
-    expect(createUploadUrl).not.toHaveBeenCalled();
-  });
-});
-
-describe("PUT /users/me/avatar", () => {
-  it("rejects a key from another user's folder", async () => {
-    const user = await createUser();
-    const other = await createUser();
-
-    const res = await request(app)
-      .put("/api/v1/users/me/avatar")
-      .set("Authorization", bearer(user))
-      .send({ key: `tmp/avatars/${other._id}/a.png` });
-
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ msg: "Invalid avatar key" });
   });
 });
 

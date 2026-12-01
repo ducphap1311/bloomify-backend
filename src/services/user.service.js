@@ -1,5 +1,3 @@
-// libs
-import { randomUUID } from "node:crypto";
 // models
 import User, {
   isValidPassword,
@@ -17,19 +15,9 @@ import {
 } from "../errors/index.js";
 // others
 import { uploadAvatar } from "../integrations/cloudinary.js";
-import {
-  createUploadUrl,
-  deleteFile,
-  getPublicUrl,
-  headFile,
-  promoteFile,
-  readFirstBytes,
-} from "../integrations/s3.js";
-import { IMAGE_SIGNATURE_BYTES, isImageBuffer } from "../utils/image.js";
+import { isImageBuffer } from "../utils/image.js";
 import { hashToken } from "../utils/token.js";
 import {
-  AVATAR_CONTENT_TYPES,
-  AVATAR_MAX_BYTES,
   INVALID_PASSWORD_CODE,
   PASSWORD_ALREADY_SET_CODE,
   PASSWORD_NOT_SET_CODE,
@@ -91,79 +79,6 @@ const updateAvatar = async (userId, file) => {
 
   user.avatarUrl = await uploadAvatar(file.buffer, userId);
   await user.save();
-
-  return toProfile(user);
-};
-
-const AVATAR_TMP_PREFIX = "tmp/avatars";
-const AVATAR_CACHE_CONTROL = "public, max-age=31536000, immutable";
-
-const createAvatarUpload = async (userId, contentType) => {
-  if (!Object.hasOwn(AVATAR_CONTENT_TYPES, contentType)) {
-    throw new BadRequest("File must be a JPEG, PNG, GIF or WebP image");
-  }
-
-  const ext = AVATAR_CONTENT_TYPES[contentType];
-  const key = `${AVATAR_TMP_PREFIX}/${userId}/${randomUUID()}.${ext}`;
-
-  const { url, fields } = await createUploadUrl(
-    key,
-    contentType,
-    AVATAR_MAX_BYTES,
-  );
-
-  return { url, fields, key };
-};
-
-const confirmAvatar = async (userId, key) => {
-  if (
-    typeof key !== "string" ||
-    !key.startsWith(`${AVATAR_TMP_PREFIX}/${userId}/`)
-  ) {
-    throw new BadRequest("Invalid avatar key");
-  }
-
-  const user = await User.findById(userId).select("+password");
-
-  if (!user) throw new NotFound("User not found");
-
-  const head = await headFile(key);
-
-  if (!head) {
-    throw new BadRequest("Avatar file has not been uploaded or has expired");
-  }
-
-  const firstBytes = await readFirstBytes(
-    key,
-    IMAGE_SIGNATURE_BYTES,
-    head.ETag,
-  );
-
-  if (!isImageBuffer(firstBytes)) {
-    await deleteFile(key);
-    throw new BadRequest("File must be a JPEG, PNG, GIF or WebP image");
-  }
-
-  const avatarKey = key.replace(/^tmp\//, "");
-
-  await promoteFile(key, avatarKey, head.ETag, {
-    ContentType: head.ContentType,
-    CacheControl: AVATAR_CACHE_CONTROL,
-  });
-
-  const oldKey = user.avatarKey;
-
-  user.avatarKey = avatarKey;
-  user.avatarUrl = getPublicUrl(avatarKey);
-  await user.save();
-
-  if (oldKey) {
-    await deleteFile(oldKey).catch((error) =>
-      console.warn(
-        `[avatar] Can not delete old image ${oldKey}: ${error.message}`,
-      ),
-    );
-  }
 
   return toProfile(user);
 };
@@ -241,8 +156,6 @@ export {
   getUserRole,
   updateProfile,
   updateAvatar,
-  createAvatarUpload,
-  confirmAvatar,
   changePassword,
   setPassword,
 };

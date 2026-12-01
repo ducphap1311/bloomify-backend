@@ -24,7 +24,7 @@ REST API and realtime server for **Bloomify**, a music streaming web app. Users 
 | Realtime   | Socket.IO                                                    |
 | Payments   | Stripe                                                       |
 | AI         | Anthropic Claude, Voyage AI embeddings                       |
-| Storage    | Cloudinary, Amazon S3 (presigned uploads)                    |
+| Storage    | Cloudinary                                                   |
 | Validation | Zod                                                          |
 | Testing    | Vitest, Supertest, mongodb-memory-server                     |
 | Tooling    | ESLint, Prettier, Husky, lint-staged, Docker, GitHub Actions |

@@ -2,23 +2,11 @@
 import * as z from "zod";
 // others
 import { requiredString } from "./common.validation.js";
-import { AVATAR_CONTENT_TYPES } from "../constants/index.js";
 
 const PASSWORDS_REQUIRED = "Current password and new password are required";
 
 export const updateProfileBody = z.object({
   username: requiredString("Username is required"),
-});
-
-export const confirmAvatarBody = z.object({
-  key: requiredString("Invalid avatar key"),
-});
-
-export const avatarUploadUrlBody = z.object({
-  contentType: z.enum(
-    Object.keys(AVATAR_CONTENT_TYPES),
-    "File must be a JPEG, PNG, GIF or WebP image",
-  ),
 });
 
 export const changePasswordBody = z.object({
