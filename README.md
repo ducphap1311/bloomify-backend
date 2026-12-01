@@ -79,7 +79,6 @@ The interactive docs (Swagger UI) are at `/api-docs` and the raw spec at `/api-d
 ## Project structure
 
 ```
-api/              Serverless entry point
 public/admin/     Support team chat page
 src/
   config/         Database, CORS and cookie settings
