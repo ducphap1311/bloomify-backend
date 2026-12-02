@@ -5,7 +5,12 @@ let innertubePromise;
 
 export const getInnertube = () => {
   if (!innertubePromise) {
-    innertubePromise = youtubei.create();
+    innertubePromise = youtubei
+      .create({ retrieve_player: false })
+      .catch((error) => {
+        innertubePromise = undefined;
+        throw error;
+      });
   }
 
   return innertubePromise;
