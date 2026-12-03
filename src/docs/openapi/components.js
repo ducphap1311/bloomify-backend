@@ -1,6 +1,7 @@
 // others
 import { error, listOf, ref } from "./helpers.js";
 import {
+  ASSISTANT_ACTIONS,
   ASSISTANT_ROLES,
   BILLING_CYCLES,
   CHAT_SENDERS,
@@ -173,12 +174,36 @@ const schemas = {
     lastMessage: ref("ChatMessage"),
     unreadCount: { type: "integer" },
   }),
-  AssistantMessage: object({
-    _id: id,
-    role: { type: "string", enum: Object.values(ASSISTANT_ROLES) },
-    content: { type: "string" },
-    createdAt: dateTime,
-  }),
+  AssistantAction: object(
+    {
+      type: { type: "string", enum: Object.values(ASSISTANT_ACTIONS) },
+      playlistId: id,
+      name: { type: "string", example: "Rainy Day Chill" },
+      songCount: {
+        type: "integer",
+        description: "Songs in the playlist after the action",
+      },
+      added: {
+        type: "integer",
+        description: `Only on ${ASSISTANT_ACTIONS.SONGS_ADDED}: how many songs were added`,
+      },
+    },
+    ["type", "playlistId", "name", "songCount"],
+  ),
+  AssistantMessage: object(
+    {
+      _id: id,
+      role: { type: "string", enum: Object.values(ASSISTANT_ROLES) },
+      content: { type: "string" },
+      createdAt: dateTime,
+      actions: {
+        ...listOf("AssistantAction"),
+        description:
+          "Only on assistant messages that changed the user's library",
+      },
+    },
+    ["_id", "role", "content", "createdAt"],
+  ),
 };
 
 const responses = {

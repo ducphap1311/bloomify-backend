@@ -10,6 +10,16 @@ export const textReply = (text, overrides = {}) => ({
   ...overrides,
 });
 
+export const toolUse = (name, input = {}, id = `toolu_${name}`) => ({
+  type: "tool_use",
+  id,
+  name,
+  input,
+});
+
+export const toolUseReply = (content, overrides = {}) =>
+  textReply("", { stop_reason: "tool_use", content, ...overrides });
+
 export const fakeStream = (
   texts,
   { reply = textReply(texts.join("")), error } = {},

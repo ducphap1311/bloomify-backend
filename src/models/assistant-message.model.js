@@ -2,11 +2,37 @@
 import mongoose from "mongoose";
 // others
 import {
+  ASSISTANT_ACTIONS,
   ASSISTANT_HISTORY_TTL_MS,
   ASSISTANT_ROLES,
 } from "../constants/index.js";
 
 const { Schema } = mongoose;
+
+const actionSchema = new Schema(
+  {
+    type: {
+      type: String,
+      enum: Object.values(ASSISTANT_ACTIONS),
+      required: true,
+    },
+    playlistId: {
+      type: Schema.Types.ObjectId,
+      ref: "Playlist",
+      required: true,
+    },
+    name: {
+      type: String,
+      required: true,
+    },
+    songCount: {
+      type: Number,
+      required: true,
+    },
+    added: Number,
+  },
+  { _id: false },
+);
 
 const assistantMessageSchema = new Schema(
   {
@@ -23,6 +49,10 @@ const assistantMessageSchema = new Schema(
     content: {
       type: String,
       required: [true, "Message content is required"],
+    },
+    actions: {
+      type: [actionSchema],
+      default: undefined,
     },
   },
   {

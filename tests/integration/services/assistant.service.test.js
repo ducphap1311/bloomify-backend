@@ -6,9 +6,12 @@ import {
   clearMessages,
   listMessages,
 } from "../../../src/services/assistant.service.js";
+import { ASSISTANT_TOOL_DEFINITIONS } from "../../../src/services/assistant-tools.service.js";
 import AssistantMessage from "../../../src/models/assistant-message.model.js";
 import AssistantUsage from "../../../src/models/assistant-usage.model.js";
+import Playlist from "../../../src/models/playlist.model.js";
 import { getAnthropic } from "../../../src/integrations/anthropic.js";
+import { getInnertube } from "../../../src/integrations/youtube.js";
 import { searchKnowledge } from "../../../src/services/knowledge.service.js";
 import {
   ServiceUnavailable,
@@ -21,12 +24,27 @@ import {
   ASSISTANT_RAG_SYSTEM_PROMPT,
   ASSISTANT_REFUSAL_ANSWER,
   ASSISTANT_SYSTEM_PROMPT,
+  ASSISTANT_TOOL_MAX_ROUNDS,
+  ASSISTANT_TOOLS,
 } from "../../../src/constants/index.js";
-import { createUser } from "../../helpers/factories.js";
-import { fakeStream, textReply } from "../../helpers/anthropic.js";
+import {
+  createUser,
+  makeTrack,
+  youtubeSearch,
+} from "../../helpers/factories.js";
+import {
+  fakeStream,
+  textReply,
+  toolUse,
+  toolUseReply,
+} from "../../helpers/anthropic.js";
 
 vi.mock("../../../src/integrations/anthropic.js", () => ({
   getAnthropic: vi.fn(),
+}));
+
+vi.mock("../../../src/integrations/youtube.js", () => ({
+  getInnertube: vi.fn(),
 }));
 
 vi.mock(
@@ -194,7 +212,7 @@ describe("ask with RAG", () => {
 });
 
 describe("ask", () => {
-  it("sends the question with the model, cached system prompt and fallbacks", async () => {
+  it("sends the question with the model, tools, cached system prompt and fallbacks", async () => {
     const user = await createUser();
     create.mockResolvedValue(textReply("Premium has no limits."));
 
@@ -206,6 +224,7 @@ describe("ask", () => {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low" },
+      tools: ASSISTANT_TOOL_DEFINITIONS,
       system: [
         {
           type: "text",
@@ -488,6 +507,315 @@ describe("askStream", () => {
     await expect(result).rejects.toThrow(TooManyRequests);
     expect(events).toEqual([]);
     expect(stream).not.toHaveBeenCalled();
+  });
+});
+
+describe("tool use", () => {
+  const { SEARCH_SONGS, LIST_PLAYLISTS, CREATE_PLAYLIST } = ASSISTANT_TOOLS;
+
+  const QUESTION = "Make me a rainy day playlist";
+
+  const searchReply = (content = []) =>
+    toolUseReply([
+      ...content,
+      toolUse(SEARCH_SONGS, { queries: ["mix"] }, "toolu_search"),
+    ]);
+
+  const createReply = (track) =>
+    toolUseReply([
+      toolUse(
+        CREATE_PLAYLIST,
+        { name: "Rainy Day", videoIds: [track.videoId] },
+        "toolu_create",
+      ),
+    ]);
+
+  const searchResult = ({ videoId, title, author, duration }) => ({
+    type: "tool_result",
+    tool_use_id: "toolu_search",
+    content: JSON.stringify({
+      results: [
+        {
+          query: "mix",
+          songs: [{ videoId, title, channel: author, duration }],
+        },
+      ],
+    }),
+  });
+
+  const findable = () => {
+    const track = makeTrack();
+    getInnertube.mockResolvedValue(youtubeSearch({ mix: [track] }));
+
+    return track;
+  };
+
+  const createdAction = async (userId) => {
+    const playlist = await Playlist.findOne({ ownerId: userId }).lean();
+
+    return {
+      type: "playlist_created",
+      playlistId: String(playlist._id),
+      name: "Rainy Day",
+      songCount: 1,
+    };
+  };
+
+  describe("ask", () => {
+    it("runs the tools Claude asks for and sends the results back", async () => {
+      const user = await createUser();
+      const track = findable();
+      const search = searchReply();
+      const save = createReply(track);
+      create
+        .mockResolvedValueOnce(search)
+        .mockResolvedValueOnce(save)
+        .mockResolvedValueOnce(textReply("Rainy Day is ready."));
+
+      const reply = await ask(user._id, QUESTION);
+
+      const action = await createdAction(user._id);
+      const requests = create.mock.calls.map(([request]) => request);
+
+      expect(reply).toEqual({
+        answer: "Rainy Day is ready.",
+        actions: [action],
+      });
+      expect(requests).toHaveLength(3);
+      expect(requests[0].messages).toEqual([
+        { role: "user", content: QUESTION },
+      ]);
+      expect(requests[1].messages).toEqual([
+        { role: "user", content: QUESTION },
+        { role: "assistant", content: search.content },
+        { role: "user", content: [searchResult(track)] },
+      ]);
+      expect(requests[2].messages.slice(3)).toEqual([
+        { role: "assistant", content: save.content },
+        {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "toolu_create",
+              content: JSON.stringify({
+                playlistId: action.playlistId,
+                name: "Rainy Day",
+                songCount: 1,
+              }),
+            },
+          ],
+        },
+      ]);
+      expect(requests.every((request) => !("tool_choice" in request))).toBe(
+        true,
+      );
+    });
+
+    it("saves the final answer with what was changed", async () => {
+      const user = await createUser();
+      const track = findable();
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockResolvedValueOnce(createReply(track))
+        .mockResolvedValueOnce(textReply("Rainy Day is ready."));
+
+      await ask(user._id, QUESTION);
+
+      const action = await createdAction(user._id);
+
+      expect(await listMessages(user._id)).toEqual({
+        messages: [
+          {
+            _id: expect.any(String),
+            role: "user",
+            content: QUESTION,
+            createdAt: expect.any(String),
+          },
+          {
+            _id: expect.any(String),
+            role: "assistant",
+            content: "Rainy Day is ready.",
+            createdAt: expect.any(String),
+            actions: [action],
+          },
+        ],
+      });
+      expect(await usedToday(user._id)).toBe(1);
+    });
+
+    it("keeps the text Claude wrote before it used a tool", async () => {
+      const user = await createUser();
+      create
+        .mockResolvedValueOnce(
+          toolUseReply([
+            { type: "text", text: "Let me look at your playlists." },
+            toolUse(LIST_PLAYLISTS),
+          ]),
+        )
+        .mockResolvedValueOnce(textReply("You have no playlists yet."));
+
+      expect(await ask(user._id, "What playlists do I have?")).toEqual({
+        answer: "Let me look at your playlists.\n\nYou have no playlists yet.",
+      });
+    });
+
+    it("takes the tools away after the last round", async () => {
+      const user = await createUser();
+      for (let round = 0; round < ASSISTANT_TOOL_MAX_ROUNDS; round += 1) {
+        create.mockResolvedValueOnce(toolUseReply([toolUse(LIST_PLAYLISTS)]));
+      }
+      create.mockResolvedValueOnce(textReply("I could not finish."));
+
+      const reply = await ask(user._id, "What playlists do I have?");
+
+      expect(reply).toEqual({ answer: "I could not finish." });
+      expect(create.mock.calls.map(([request]) => request.tool_choice)).toEqual(
+        [
+          ...Array.from({ length: ASSISTANT_TOOL_MAX_ROUNDS }, () => undefined),
+          { type: "none" },
+        ],
+      );
+    });
+
+    it("does not run the tools of a reply that was cut off", async () => {
+      const user = await createUser();
+      create.mockResolvedValueOnce(
+        toolUseReply(
+          [{ type: "text", text: "Here you go" }, toolUse(LIST_PLAYLISTS)],
+          { stop_reason: "max_tokens" },
+        ),
+      );
+
+      expect(await ask(user._id, "What playlists do I have?")).toEqual({
+        answer: "Here you go",
+      });
+      expect(create).toHaveBeenCalledOnce();
+    });
+
+    it("gives the question back when Claude fails before anything changed", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const user = await createUser();
+      findable();
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockRejectedValueOnce(
+          new Anthropic.APIConnectionError({ message: "offline" }),
+        );
+
+      await expect(ask(user._id, QUESTION)).rejects.toThrow(ServiceUnavailable);
+      expect(await usedToday(user._id)).toBe(0);
+    });
+
+    it("keeps the question counted when Claude fails after a change", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const user = await createUser();
+      const track = findable();
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockResolvedValueOnce(createReply(track))
+        .mockRejectedValueOnce(
+          new Anthropic.APIConnectionError({ message: "offline" }),
+        );
+
+      await expect(ask(user._id, QUESTION)).rejects.toThrow(ServiceUnavailable);
+      expect(await Playlist.countDocuments({ ownerId: user._id })).toBe(1);
+      expect(await AssistantMessage.countDocuments()).toBe(0);
+      expect(await usedToday(user._id)).toBe(1);
+    });
+
+    it("reports what changed even when Claude refuses afterwards", async () => {
+      const user = await createUser();
+      const track = findable();
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockResolvedValueOnce(createReply(track))
+        .mockResolvedValueOnce(
+          textReply("", { stop_reason: "refusal", content: [] }),
+        );
+
+      expect(await ask(user._id, QUESTION)).toEqual({
+        answer: ASSISTANT_REFUSAL_ANSWER,
+        actions: [await createdAction(user._id)],
+      });
+      expect(await AssistantMessage.countDocuments()).toBe(0);
+    });
+  });
+
+  describe("askStream", () => {
+    const streamAsk = (userId, signal) => {
+      const events = [];
+      const result = askStream(userId, QUESTION, {
+        signal,
+        onStart: () => events.push("start"),
+        onText: (text) => events.push(text),
+        onTool: ({ name, status }) => events.push(`${name}:${status}`),
+        onAction: (action) => events.push(action),
+      });
+
+      return { events, result };
+    };
+
+    it("reports the tool calls and the changes between the pieces of text", async () => {
+      const user = await createUser();
+      const track = findable();
+      const signal = new AbortController().signal;
+      const opening = { type: "text", text: "Looking for songs." };
+      stream
+        .mockReturnValueOnce(
+          fakeStream(["Looking for songs."], { reply: searchReply([opening]) }),
+        )
+        .mockReturnValueOnce(fakeStream([], { reply: createReply(track) }))
+        .mockReturnValueOnce(fakeStream(["Rainy Day ", "is ready."]));
+
+      const { events, result } = streamAsk(user._id, signal);
+      const reply = await result;
+
+      const action = await createdAction(user._id);
+
+      expect(reply).toEqual({
+        answer: "Looking for songs.\n\nRainy Day is ready.",
+        refused: false,
+        actions: [action],
+      });
+      expect(events).toEqual([
+        "start",
+        "Looking for songs.",
+        "search_songs:running",
+        "search_songs:done",
+        "create_playlist:running",
+        action,
+        "create_playlist:done",
+        "\n\n",
+        "Rainy Day ",
+        "is ready.",
+      ]);
+      expect(stream).toHaveBeenCalledTimes(3);
+      expect(stream.mock.calls.every(([, options]) => options.signal)).toBe(
+        true,
+      );
+      expect(stream.mock.calls[1][0].messages).toEqual([
+        { role: "user", content: QUESTION },
+        { role: "assistant", content: searchReply([opening]).content },
+        { role: "user", content: [searchResult(track)] },
+      ]);
+    });
+
+    it("does not run tools once the user has left", async () => {
+      const user = await createUser();
+      const abort = new AbortController();
+      stream.mockReturnValueOnce(
+        fakeStream([], { reply: toolUseReply([toolUse(LIST_PLAYLISTS)]) }),
+      );
+      abort.abort();
+
+      const { events, result } = streamAsk(user._id, abort.signal);
+
+      await expect(result).rejects.toBe(abort.signal.reason);
+      expect(events).toEqual(["start"]);
+      expect(stream).toHaveBeenCalledOnce();
+      expect(await usedToday(user._id)).toBe(1);
+    });
   });
 });
 

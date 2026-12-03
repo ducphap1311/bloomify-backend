@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  addSongsToPlaylist,
   addSongToPlaylist,
   createPlaylist,
   deletePlaylist,
@@ -285,6 +286,109 @@ describe("addSongToPlaylist", () => {
     await expect(
       addSongToPlaylist(playlist._id, owner._id, makeTrack()),
     ).resolves.toHaveProperty("position", FREE_LIMITS.SONGS_PER_PLAYLIST);
+  });
+});
+
+describe("addSongsToPlaylist", () => {
+  const videoIdsInOrder = async (playlistId) =>
+    (
+      await PlaylistSong.find({ playlistId })
+        .sort({ position: 1 })
+        .populate("songId")
+        .lean()
+    ).map((item) => item.songId.videoId);
+
+  it("appends the songs in order after the ones already there", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    const [existing] = await fillPlaylist(playlist._id, 1);
+    const tracks = [makeTrack(), makeTrack(), makeTrack()];
+
+    const result = await addSongsToPlaylist(playlist._id, owner._id, tracks);
+
+    expect(result).toMatchObject({
+      added: 3,
+      duplicates: 0,
+      overLimit: 0,
+      songCount: 4,
+    });
+    expect(result.playlist.name).toBe("Mix");
+    expect(await videoIdsInOrder(playlist._id)).toEqual([
+      existing.videoId,
+      ...tracks.map((track) => track.videoId),
+    ]);
+  });
+
+  it("skips songs already in the playlist and repeated tracks", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    const known = makeTrack();
+    const fresh = makeTrack();
+    await addSongToPlaylist(playlist._id, owner._id, known);
+
+    const result = await addSongsToPlaylist(playlist._id, owner._id, [
+      known,
+      fresh,
+      fresh,
+    ]);
+
+    expect(result).toMatchObject({ added: 1, duplicates: 1, songCount: 2 });
+    expect(await videoIdsInOrder(playlist._id)).toEqual([
+      known.videoId,
+      fresh.videoId,
+    ]);
+  });
+
+  it("fills a free playlist up to the limit and reports the rest", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    await fillPlaylist(playlist._id, FREE_LIMITS.SONGS_PER_PLAYLIST - 2);
+    const tracks = [makeTrack(), makeTrack(), makeTrack()];
+
+    const result = await addSongsToPlaylist(playlist._id, owner._id, tracks);
+
+    expect(result).toMatchObject({
+      added: 2,
+      overLimit: 1,
+      songCount: FREE_LIMITS.SONGS_PER_PLAYLIST,
+    });
+    expect((await videoIdsInOrder(playlist._id)).slice(-2)).toEqual([
+      tracks[0].videoId,
+      tracks[1].videoId,
+    ]);
+  });
+
+  it("stops a free user whose playlist is already full", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    await fillPlaylist(playlist._id, FREE_LIMITS.SONGS_PER_PLAYLIST);
+
+    await expect(
+      addSongsToPlaylist(playlist._id, owner._id, [makeTrack()]),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      code: PLAN_LIMIT_CODE,
+      message: `Free plan is limited to ${FREE_LIMITS.SONGS_PER_PLAYLIST} songs per playlist. Upgrade to add more.`,
+    });
+  });
+
+  it("does not limit a premium user", async () => {
+    const { owner, playlist } = await createOwnedPlaylist({ plan: "premium" });
+    await fillPlaylist(playlist._id, FREE_LIMITS.SONGS_PER_PLAYLIST);
+
+    await expect(
+      addSongsToPlaylist(playlist._id, owner._id, [makeTrack(), makeTrack()]),
+    ).resolves.toMatchObject({
+      added: 2,
+      overLimit: 0,
+      songCount: FREE_LIMITS.SONGS_PER_PLAYLIST + 2,
+    });
+  });
+
+  it("does not let a user add to another user's playlist", async () => {
+    const { playlist } = await createOwnedPlaylist();
+    const stranger = await createUser();
+
+    await expect(
+      addSongsToPlaylist(playlist._id, stranger._id, [makeTrack()]),
+    ).rejects.toMatchObject(NOT_FOUND);
+    expect(await Song.countDocuments()).toBe(0);
   });
 });
 

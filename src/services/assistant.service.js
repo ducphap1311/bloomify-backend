@@ -1,6 +1,10 @@
 // libs
 import Anthropic from "@anthropic-ai/sdk";
 // services
+import {
+  ASSISTANT_TOOL_DEFINITIONS,
+  createToolbox,
+} from "./assistant-tools.service.js";
 import { consumeQuestion, refundQuestion } from "./assistant-usage.service.js";
 import { isRagEnabled, searchKnowledge } from "./knowledge.service.js";
 // models
@@ -20,6 +24,7 @@ import {
   ASSISTANT_REFUSAL_ANSWER,
   ASSISTANT_ROLES,
   ASSISTANT_SYSTEM_PROMPT,
+  ASSISTANT_TOOL_MAX_ROUNDS,
 } from "../constants/index.js";
 
 const UNAVAILABLE_MSG = "Assistant is temporarily unavailable, try later";
@@ -29,11 +34,19 @@ const NEWEST_FIRST = { createdAt: -1, _id: -1 };
 const assistantModel = () =>
   process.env.ASSISTANT_MODEL?.trim() || ASSISTANT_DEFAULT_MODEL;
 
+const withActions = (actions) => (actions?.length ? { actions } : {});
+
 const toMessage = (doc) => ({
   _id: String(doc._id),
   role: doc.role,
   content: doc.content,
   createdAt: doc.createdAt.toISOString(),
+  ...withActions(
+    doc.actions?.map((action) => ({
+      ...action,
+      playlistId: String(action.playlistId),
+    })),
+  ),
 });
 
 const recentMessages = async (userId, limit) => {
@@ -96,6 +109,7 @@ const buildRequest = async (userId, question) => {
     betas: [ASSISTANT_FALLBACK_BETA],
     fallbacks: "default",
     output_config: { effort: ASSISTANT_EFFORT },
+    tools: ASSISTANT_TOOL_DEFINITIONS,
     system: [
       {
         type: "text",
@@ -130,61 +144,142 @@ const textOf = (response) =>
     .join("")
     .trim();
 
-const saveAnswer = async (userId, question, response) => {
-  if (response.stop_reason === "refusal") {
-    return { answer: ASSISTANT_REFUSAL_ANSWER, refused: true };
-  }
+const toolUsesOf = (response) =>
+  response.content.filter((block) => block.type === "tool_use");
 
-  const answer = textOf(response);
+const converse = async (request, send, toolbox, signal) => {
+  const texts = [];
+  let messages = request.messages;
+
+  for (let round = 0; ; round += 1) {
+    const canUseTools = round < ASSISTANT_TOOL_MAX_ROUNDS;
+    const response = await send({
+      ...request,
+      messages,
+      ...(!canUseTools && { tool_choice: { type: "none" } }),
+    });
+
+    const toolUses =
+      canUseTools && response.stop_reason === "tool_use"
+        ? toolUsesOf(response)
+        : [];
+
+    texts.push(textOf(response));
+
+    if (!toolUses.length) {
+      return { response, answer: texts.filter(Boolean).join("\n\n") };
+    }
+
+    signal?.throwIfAborted();
+
+    messages = [
+      ...messages,
+      { role: ASSISTANT_ROLES.ASSISTANT, content: response.content },
+      { role: ASSISTANT_ROLES.USER, content: await toolbox.run(toolUses) },
+    ];
+  }
+};
+
+const saveAnswer = async (userId, question, { response, answer }, actions) => {
+  if (response.stop_reason === "refusal") {
+    return {
+      answer: ASSISTANT_REFUSAL_ANSWER,
+      refused: true,
+      ...withActions(actions),
+    };
+  }
 
   if (!answer) throw new ServiceUnavailable(UNAVAILABLE_MSG);
 
   await AssistantMessage.insertMany([
     { userId, role: ASSISTANT_ROLES.USER, content: question },
-    { userId, role: ASSISTANT_ROLES.ASSISTANT, content: answer },
+    {
+      userId,
+      role: ASSISTANT_ROLES.ASSISTANT,
+      content: answer,
+      ...withActions(actions),
+    },
   ]);
 
-  return { answer, refused: false };
+  return { answer, refused: false, ...withActions(actions) };
 };
 
 const withQuota = async (userId, run, signal) => {
   const day = await consumeQuestion(userId);
+  const actions = [];
 
   try {
-    return await run();
+    return await run(actions);
   } catch (error) {
     if (signal?.aborted) throw error;
 
-    await refundQuestion(userId, day);
+    if (!actions.length) await refundQuestion(userId, day);
+
     throw toServiceError(error);
   }
 };
 
 const ask = async (userId, question) => {
-  const { answer } = await withQuota(userId, async () => {
+  const { answer, actions } = await withQuota(userId, async (performed) => {
     const client = getAnthropic();
     const request = await buildRequest(userId, question);
-    const response = await client.beta.messages.create(request);
+    const toolbox = createToolbox(userId, {
+      onAction: (action) => performed.push(action),
+    });
+    const reply = await converse(
+      request,
+      (params) => client.beta.messages.create(params),
+      toolbox,
+    );
 
-    return saveAnswer(userId, question, response);
+    return saveAnswer(userId, question, reply, performed);
   });
 
-  return { answer };
+  return { answer, ...withActions(actions) };
 };
 
-const askStream = (userId, question, { onStart, onText, signal }) =>
+const askStream = (
+  userId,
+  question,
+  { onStart, onText, onTool, onAction, signal },
+) =>
   withQuota(
     userId,
-    async () => {
+    async (performed) => {
       const client = getAnthropic();
       const request = await buildRequest(userId, question);
+      const toolbox = createToolbox(userId, {
+        onTool,
+        onAction: (action) => {
+          performed.push(action);
+          onAction?.(action);
+        },
+      });
+      let hasText = false;
 
       onStart();
 
-      const stream = client.beta.messages.stream(request, { signal });
-      stream.on("text", onText);
+      const send = (params) => {
+        const stream = client.beta.messages.stream(params, { signal });
+        let isFirstText = true;
 
-      return saveAnswer(userId, question, await stream.finalMessage());
+        stream.on("text", (text) => {
+          if (isFirstText && hasText) onText("\n\n");
+
+          isFirstText = false;
+          hasText = true;
+          onText(text);
+        });
+
+        return stream.finalMessage();
+      };
+
+      return saveAnswer(
+        userId,
+        question,
+        await converse(request, send, toolbox, signal),
+        performed,
+      );
     },
     signal,
   );

@@ -16,6 +16,20 @@ const getOwnedPlaylist = async (playlistId, ownerId) => {
   return playlist;
 };
 
+const songLimitError = (limits) =>
+  planLimitError(
+    `Free plan is limited to ${limits.SONGS_PER_PLAYLIST} songs per playlist. Upgrade to add more.`,
+  );
+
+const nextPosition = async (playlistId) => {
+  const last = await PlaylistSong.findOne({ playlistId })
+    .sort({ position: -1 })
+    .select("position")
+    .lean();
+
+  return (last?.position ?? -1) + 1;
+};
+
 const markSongsInPlaylist = async (playlistId, songs) => {
   const songIds = songs.map((song) => song._id).filter(Boolean);
 
@@ -128,19 +142,11 @@ const addSongToPlaylist = async (playlistId, ownerId, track) => {
     (await PlaylistSong.countDocuments({ playlistId })) >=
       limits.SONGS_PER_PLAYLIST
   ) {
-    throw planLimitError(
-      `Free plan is limited to ${limits.SONGS_PER_PLAYLIST} songs per playlist. Upgrade to add more.`,
-    );
+    throw songLimitError(limits);
   }
 
   const song = await songService.ensureSong(track);
-
-  const last = await PlaylistSong.findOne({ playlistId })
-    .sort({ position: -1 })
-    .select("position")
-    .lean();
-
-  const position = (last?.position ?? -1) + 1;
+  const position = await nextPosition(playlistId);
 
   try {
     await PlaylistSong.create({ playlistId, songId: song._id, position });
@@ -153,6 +159,51 @@ const addSongToPlaylist = async (playlistId, ownerId, track) => {
   }
 
   return { ...song.toObject(), position };
+};
+
+const addSongsToPlaylist = async (playlistId, ownerId, tracks) => {
+  const playlist = await getOwnedPlaylist(playlistId, ownerId);
+  const limits = await getLimits(ownerId);
+  const count = await PlaylistSong.countDocuments({ playlistId });
+  const room = limits ? limits.SONGS_PER_PLAYLIST - count : Infinity;
+
+  if (room <= 0) throw songLimitError(limits);
+
+  const uniqueTracks = [
+    ...new Map(tracks.map((track) => [track.videoId, track])).values(),
+  ];
+  const songs = await Promise.all(uniqueTracks.map(songService.ensureSong));
+
+  const existing = await PlaylistSong.find({
+    playlistId,
+    songId: { $in: songs.map((song) => song._id) },
+  })
+    .select("songId")
+    .lean();
+  const inPlaylist = new Set(existing.map((item) => String(item.songId)));
+
+  const fresh = songs.filter((song) => !inPlaylist.has(String(song._id)));
+  const accepted = fresh.slice(0, room);
+
+  if (accepted.length) {
+    const start = await nextPosition(playlistId);
+
+    await PlaylistSong.insertMany(
+      accepted.map((song, index) => ({
+        playlistId,
+        songId: song._id,
+        position: start + index,
+      })),
+    );
+  }
+
+  return {
+    playlist,
+    added: accepted.length,
+    duplicates: songs.length - fresh.length,
+    overLimit: fresh.length - accepted.length,
+    songCount: count + accepted.length,
+  };
 };
 
 const removeSongFromPlaylist = async (playlistId, ownerId, songId) => {
@@ -213,6 +264,7 @@ export {
   getPlaylists,
   getPlaylistDetails,
   addSongToPlaylist,
+  addSongsToPlaylist,
   removeSongFromPlaylist,
   deletePlaylist,
   reorderPlaylistSongs,

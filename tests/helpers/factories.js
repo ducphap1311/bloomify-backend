@@ -36,6 +36,19 @@ export const makeTrack = (overrides = {}) => {
   };
 };
 
+export const youtubeSearch = (tracksByQuery) => ({
+  search: async (query) => ({
+    results: (tracksByQuery[query] ?? []).map((track) => ({
+      type: "Video",
+      id: track.videoId,
+      title: { text: track.title },
+      author: { name: track.author },
+      thumbnails: [{ url: track.thumbnail }],
+      length_text: { text: track.duration },
+    })),
+  }),
+});
+
 export const createSongs = (count, overrides = {}) =>
   Song.insertMany(Array.from({ length: count }, () => makeTrack(overrides)));
 

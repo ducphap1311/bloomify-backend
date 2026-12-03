@@ -2,18 +2,62 @@ import Anthropic from "@anthropic-ai/sdk";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import app from "../../../src/app.js";
+import Playlist from "../../../src/models/playlist.model.js";
+import { getInnertube } from "../../../src/integrations/youtube.js";
 import {
   ASSISTANT_RATE_LIMIT_MAX,
   ASSISTANT_REFUSAL_ANSWER,
 } from "../../../src/constants/index.js";
-import { bearer, createUser } from "../../helpers/factories.js";
-import { anthropic, fakeStream, textReply } from "../../helpers/anthropic.js";
+import {
+  bearer,
+  createUser,
+  makeTrack,
+  youtubeSearch,
+} from "../../helpers/factories.js";
+import {
+  anthropic,
+  fakeStream,
+  textReply,
+  toolUse,
+  toolUseReply,
+} from "../../helpers/anthropic.js";
 
 vi.mock("../../../src/integrations/anthropic.js", async () => {
   const helpers = await import("../../helpers/anthropic.js");
 
   return { getAnthropic: () => helpers.anthropic };
 });
+
+vi.mock("../../../src/integrations/youtube.js", () => ({
+  getInnertube: vi.fn(),
+}));
+
+const playlistReplies = () => {
+  const track = makeTrack();
+  getInnertube.mockResolvedValue(youtubeSearch({ mix: [track] }));
+
+  return [
+    toolUseReply([toolUse("search_songs", { queries: ["mix"] }, "toolu_1")]),
+    toolUseReply([
+      toolUse(
+        "create_playlist",
+        { name: "Rainy Day", videoIds: [track.videoId] },
+        "toolu_2",
+      ),
+    ]),
+  ];
+};
+
+const createdAction = async (user) => {
+  const playlist = await Playlist.findOne({ ownerId: user._id }).lean();
+
+  return {
+    type: "playlist_created",
+    playlistId: String(playlist._id),
+    name: "Rainy Day",
+    songCount: 1,
+  };
+};
 
 const askAs = (user, body) =>
   request(app)
@@ -78,6 +122,41 @@ describe("POST /assistant/ask/stream", () => {
       { event: "done", data: { answer: "Premium has no limits." } },
     ]);
     expect((await messagesOf(user)).body.messages).toHaveLength(2);
+  });
+
+  it("streams the tool calls and the changes before the answer", async () => {
+    const user = await createUser();
+    const [search, save] = playlistReplies();
+    anthropic.beta.messages.stream
+      .mockReturnValueOnce(fakeStream([], { reply: search }))
+      .mockReturnValueOnce(fakeStream([], { reply: save }))
+      .mockReturnValueOnce(fakeStream(["Rainy Day is ready."]));
+
+    const res = await streamAs(user, { question: "Make me a playlist" });
+
+    const action = await createdAction(user);
+    const tool = (id, name, status) => ({
+      event: "tool",
+      data: { id, name, status },
+    });
+
+    expect(eventsOf(res)).toEqual([
+      tool("toolu_1", "search_songs", "running"),
+      tool("toolu_1", "search_songs", "done"),
+      tool("toolu_2", "create_playlist", "running"),
+      { event: "action", data: action },
+      tool("toolu_2", "create_playlist", "done"),
+      { event: "delta", data: { text: "Rainy Day is ready." } },
+      {
+        event: "done",
+        data: { answer: "Rainy Day is ready.", actions: [action] },
+      },
+    ]);
+    expect((await messagesOf(user)).body.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "Rainy Day is ready.",
+      actions: [action],
+    });
   });
 
   it("sends a refusal event so the partial text can be replaced", async () => {
@@ -158,6 +237,23 @@ describe("POST /assistant/ask", () => {
         messages: [{ role: "user", content: "What is Premium?" }],
       }),
     );
+  });
+
+  it("returns what the assistant changed along with the answer", async () => {
+    const user = await createUser();
+    const [search, save] = playlistReplies();
+    anthropic.beta.messages.create
+      .mockResolvedValueOnce(search)
+      .mockResolvedValueOnce(save)
+      .mockResolvedValueOnce(textReply("Rainy Day is ready."));
+
+    const res = await askAs(user, { question: "Make me a playlist" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      answer: "Rainy Day is ready.",
+      actions: [await createdAction(user)],
+    });
   });
 
   it("remembers the previous question and answer", async () => {

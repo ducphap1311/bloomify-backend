@@ -10,9 +10,12 @@ import {
 } from "./helpers.js";
 import { askBody } from "../../validations/assistant.validation.js";
 import {
+  ASSISTANT_ACTIONS,
   ASSISTANT_DAILY_LIMITS,
   ASSISTANT_HISTORY_LIMIT,
   ASSISTANT_RATE_LIMIT_MAX,
+  ASSISTANT_TOOL_STATUS,
+  ASSISTANT_TOOLS,
   PLAN_LIMIT_CODE,
   PLANS,
 } from "../../constants/index.js";
@@ -20,6 +23,14 @@ import {
 const tags = ["Assistant"];
 
 const limits = `Up to ${ASSISTANT_RATE_LIMIT_MAX} questions per minute, and ${ASSISTANT_DAILY_LIMITS[PLANS.FREE]} (Free) or ${ASSISTANT_DAILY_LIMITS[PLANS.PREMIUM]} (Premium) per day, reset at 00:00 UTC.`;
+
+const abilities =
+  "The assistant can also search for songs, create a playlist and add songs to a playlist of the user. What it changed comes back in actions.";
+
+const actions = {
+  ...listOf("AssistantAction"),
+  description: "Only when the assistant changed the user's library",
+};
 
 const askErrors = {
   429: error(
@@ -31,9 +42,11 @@ const askErrors = {
 
 const streamEvents = `Each event is "event: <name>" then "data: <JSON>":
 - delta {"text"}: the next piece of the answer
-- done {"answer"}: the full answer, the stream ends
-- refusal {"answer"}: replace what was shown with this answer, the stream ends
-- error {"msg"}: failed midway, the stream ends
+- tool {"id", "name", "status"}: a tool call is ${Object.values(ASSISTANT_TOOL_STATUS).join(", ")}. name is one of ${Object.values(ASSISTANT_TOOLS).join(", ")}
+- action {"type", "playlistId", "name", "songCount", "added"?}: the user's library changed. type is one of ${Object.values(ASSISTANT_ACTIONS).join(", ")}
+- done {"answer", "actions"?}: the full answer and every action of this answer, the stream ends
+- refusal {"answer", "actions"?}: replace what was shown with this answer, the stream ends
+- error {"msg"}: failed midway, the stream ends. Actions already sent are not undone
 
 Errors before the stream starts come back as normal JSON errors.`;
 
@@ -42,12 +55,13 @@ export const assistantPaths = {
     post: {
       tags,
       summary: "Ask Bloomify Assistant",
-      description: limits,
+      description: `${limits} ${abilities}`,
       requestBody: jsonBody(fromZod(askBody)),
       responses: {
         200: json("The answer", {
           type: "object",
-          properties: { answer: { type: "string" } },
+          properties: { answer: { type: "string" }, actions },
+          required: ["answer"],
         }),
         ...askErrors,
       },
@@ -57,7 +71,7 @@ export const assistantPaths = {
     post: {
       tags,
       summary: "Ask Bloomify Assistant and stream the answer",
-      description: `${limits} Swagger UI shows the stream only after it ends.`,
+      description: `${limits} ${abilities} Swagger UI shows the stream only after it ends.`,
       requestBody: jsonBody(fromZod(askBody)),
       responses: {
         200: {

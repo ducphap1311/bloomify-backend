@@ -23,17 +23,19 @@ export const askStream = async (req, res) => {
   });
 
   try {
-    const { answer, refused } = await assistantService.askStream(
+    const { answer, refused, actions } = await assistantService.askStream(
       req.user.sub,
       req.body.question,
       {
         signal: abort.signal,
         onStart: () => openSse(res),
         onText: (text) => sendEvent(res, "delta", { text }),
+        onTool: (tool) => sendEvent(res, "tool", tool),
+        onAction: (action) => sendEvent(res, "action", action),
       },
     );
 
-    sendEvent(res, refused ? "refusal" : "done", { answer });
+    sendEvent(res, refused ? "refusal" : "done", { answer, actions });
   } catch (error) {
     if (!res.headersSent) throw error;
 
