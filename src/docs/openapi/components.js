@@ -187,6 +187,10 @@ const schemas = {
         type: "integer",
         description: `Only on ${ASSISTANT_ACTIONS.SONGS_ADDED}: how many songs were added`,
       },
+      removed: {
+        type: "integer",
+        description: `Only on ${ASSISTANT_ACTIONS.SONGS_REMOVED}: how many songs were removed`,
+      },
     },
     ["type", "playlistId", "name", "songCount"],
   ),

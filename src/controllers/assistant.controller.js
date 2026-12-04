@@ -32,6 +32,7 @@ export const askStream = async (req, res) => {
         onText: (text) => sendEvent(res, "delta", { text }),
         onTool: (tool) => sendEvent(res, "tool", tool),
         onAction: (action) => sendEvent(res, "action", action),
+        onLimit: (limit) => sendEvent(res, "limit", limit),
       },
     );
 

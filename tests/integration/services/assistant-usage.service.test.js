@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  consumePlaylistRequest,
   consumeQuestion,
+  refundPlaylistRequest,
   refundQuestion,
 } from "../../../src/services/assistant-usage.service.js";
 import AssistantUsage from "../../../src/models/assistant-usage.model.js";
-import { ASSISTANT_DAILY_LIMITS } from "../../../src/constants/index.js";
+import {
+  ASSISTANT_DAILY_LIMITS,
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
+} from "../../../src/constants/index.js";
 import { createUser } from "../../helpers/factories.js";
 
 const countOf = async (userId, day) =>
@@ -59,7 +64,7 @@ describe("consumeQuestion", () => {
       statusCode: 429,
       code: "PLAN_LIMIT_REACHED",
       message:
-        "You have used your 10 free questions for today. Upgrade to Premium to ask up to 50 questions per day",
+        "You have used your 10 free questions for today. Upgrade to Premium to ask up to 30 questions per day",
     });
     expect(await countOf(user._id, day)).toBe(ASSISTANT_DAILY_LIMITS.free);
   });
@@ -79,7 +84,7 @@ describe("consumeQuestion", () => {
     expect(error).toMatchObject({
       statusCode: 429,
       message:
-        "You have reached the limit of 50 questions per day, please try again tomorrow",
+        "You have reached the limit of 30 questions per day, please try again tomorrow",
     });
     expect(error.code).toBeUndefined();
   });
@@ -119,5 +124,108 @@ describe("refundQuestion", () => {
     await refundQuestion(user._id, day);
 
     expect(await countOf(user._id, day)).toBe(0);
+  });
+});
+
+describe("consumePlaylistRequest", () => {
+  const TODAY = new Date().toISOString().slice(0, 10);
+
+  const playlistCountOf = async (userId) =>
+    (await AssistantUsage.findOne({ userId, day: TODAY }).lean())
+      ?.playlistCount ?? 0;
+
+  it("counts playlist requests apart from questions", async () => {
+    const user = await createUser();
+
+    await consumeQuestion(user._id);
+    const day = await consumePlaylistRequest(user._id);
+
+    expect(day).toBe(TODAY);
+    expect(await countOf(user._id, TODAY)).toBe(1);
+    expect(await playlistCountOf(user._id)).toBe(1);
+  });
+
+  it("counts on a usage record that was saved before the counter existed", async () => {
+    const user = await createUser();
+    await AssistantUsage.collection.insertOne({
+      userId: user._id,
+      day: TODAY,
+      count: 3,
+      createdAt: new Date(),
+    });
+
+    await consumePlaylistRequest(user._id);
+
+    expect(await playlistCountOf(user._id)).toBe(1);
+    expect(await countOf(user._id, TODAY)).toBe(3);
+  });
+
+  it("blocks a Free user at the Free limit and suggests upgrading", async () => {
+    const user = await createUser();
+    await AssistantUsage.create({
+      userId: user._id,
+      day: TODAY,
+      playlistCount: ASSISTANT_PLAYLIST_DAILY_LIMITS.free,
+    });
+
+    const error = await errorOf(consumePlaylistRequest(user._id));
+
+    expect(error).toMatchObject({
+      statusCode: 429,
+      code: "PLAN_LIMIT_REACHED",
+      message:
+        "Free plan is limited to 2 playlist requests per day. Upgrade to Premium for 10 per day.",
+    });
+    expect(await playlistCountOf(user._id)).toBe(
+      ASSISTANT_PLAYLIST_DAILY_LIMITS.free,
+    );
+  });
+
+  it("gives a Premium user the higher limit without the upgrade code", async () => {
+    const user = await createUser({ plan: "premium" });
+    await AssistantUsage.create({
+      userId: user._id,
+      day: TODAY,
+      playlistCount: ASSISTANT_PLAYLIST_DAILY_LIMITS.premium - 1,
+    });
+
+    await consumePlaylistRequest(user._id);
+    const error = await errorOf(consumePlaylistRequest(user._id));
+
+    expect(error).toMatchObject({
+      statusCode: 429,
+      message:
+        "Premium is limited to 10 playlist requests per day. Please try again tomorrow.",
+    });
+    expect(error.code).toBeUndefined();
+  });
+
+  it("never lets parallel requests go over the limit", async () => {
+    const user = await createUser();
+    await AssistantUsage.create({
+      userId: user._id,
+      day: TODAY,
+      playlistCount: ASSISTANT_PLAYLIST_DAILY_LIMITS.free - 1,
+    });
+
+    const results = await Promise.allSettled([
+      consumePlaylistRequest(user._id),
+      consumePlaylistRequest(user._id),
+      consumePlaylistRequest(user._id),
+    ]);
+
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("is given back by refundPlaylistRequest without touching the questions", async () => {
+    const user = await createUser();
+    await consumeQuestion(user._id);
+    const day = await consumePlaylistRequest(user._id);
+
+    await refundPlaylistRequest(user._id, day);
+    await refundPlaylistRequest(user._id, day);
+
+    expect(await playlistCountOf(user._id)).toBe(0);
+    expect(await countOf(user._id, day)).toBe(1);
   });
 });

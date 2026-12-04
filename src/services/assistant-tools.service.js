@@ -1,6 +1,12 @@
 // libs
 import * as z from "zod";
 // services
+import {
+  consumePlaylistRequest,
+  refundPlaylistRequest,
+} from "./assistant-usage.service.js";
+import * as historyService from "./history.service.js";
+import * as likedSongService from "./liked-song.service.js";
 import * as playlistService from "./playlist.service.js";
 import * as songService from "./song.service.js";
 // errors
@@ -13,18 +19,25 @@ import {
 import {
   addSongsToPlaylistInput,
   createPlaylistInput,
+  getListeningProfileInput,
+  getPlaylistSongsInput,
   listPlaylistsInput,
+  removeSongsFromPlaylistInput,
   searchSongsInput,
 } from "../validations/assistant.validation.js";
 import { mapWithLimit } from "../utils/concurrency.js";
 import {
   ASSISTANT_ACTIONS,
+  ASSISTANT_PLAYLIST_TOOLS,
+  ASSISTANT_PLAYLIST_VIEW_MAX_SONGS,
+  ASSISTANT_PROFILE_MAX_SONGS,
   ASSISTANT_SEARCH_CONCURRENCY,
   ASSISTANT_SEARCH_MAX_PER_QUESTION,
   ASSISTANT_SEARCH_RESULTS_PER_QUERY,
   ASSISTANT_TOOL_STATUS,
   ASSISTANT_TOOLS,
   FREE_LIMITS,
+  PLAN_LIMIT_CODE,
 } from "../constants/index.js";
 
 const TOOL_FAILED_MSG =
@@ -54,6 +67,22 @@ const TOOLS = [
       "Add songs to a playlist the user already has. Songs that are already in the playlist are skipped.",
     schema: addSongsToPlaylistInput,
   },
+  {
+    name: ASSISTANT_TOOLS.GET_LISTENING_PROFILE,
+    description: `See what the user listens to: up to ${ASSISTANT_PROFILE_MAX_SONGS} songs they played most recently, with how often they played each, and up to ${ASSISTANT_PROFILE_MAX_SONGS} songs they liked. Call this when the user wants music chosen for their own taste, for example "something I would like" or "more of what I listen to". The videoId values it returns can be saved to a playlist, like the ones from search_songs.`,
+    schema: getListeningProfileInput,
+  },
+  {
+    name: ASSISTANT_TOOLS.GET_PLAYLIST_SONGS,
+    description: `List the songs in one of the user's playlists, in playing order, each with its videoId, title, channel and duration. Shows up to ${ASSISTANT_PLAYLIST_VIEW_MAX_SONGS} songs. Call this before removing songs, and before adding to a playlist so you can avoid songs that are already in it.`,
+    schema: getPlaylistSongsInput,
+  },
+  {
+    name: ASSISTANT_TOOLS.REMOVE_SONGS_FROM_PLAYLIST,
+    description:
+      "Remove songs from one of the user's playlists. Call this only when the user asked to remove songs, after get_playlist_songs has shown you which songs are in the playlist. The songs are removed from this playlist only.",
+    schema: removeSongsFromPlaylistInput,
+  },
 ];
 
 const toDefinition = ({ name, description, schema }) => {
@@ -66,8 +95,18 @@ export const ASSISTANT_TOOL_DEFINITIONS = TOOLS.map(toDefinition);
 
 const SCHEMAS = new Map(TOOLS.map(({ name, schema }) => [name, schema]));
 
+const PLAYLIST_TOOLS = new Set(ASSISTANT_PLAYLIST_TOOLS);
+
 const isSavable = ({ videoId, title, author, thumbnail, duration }) =>
   Boolean(videoId && title && author && thumbnail && duration);
+
+const toTrack = ({ videoId, title, author, thumbnail, duration }) => ({
+  videoId,
+  title,
+  author,
+  thumbnail,
+  duration,
+});
 
 const searchQuery = async (query) => {
   try {
@@ -88,20 +127,52 @@ const toResult = (id, content, isError = false) => ({
   ...(isError && { is_error: true }),
 });
 
-export const createToolbox = (userId, { onTool, onAction } = {}) => {
+export const createToolbox = (userId, { onTool, onAction, onLimit } = {}) => {
   const found = new Map();
+  const reportedLimits = new Set();
   let searched = 0;
+  let playlistRequest = null;
+  let isPlaylistRequestUsed = false;
 
   const tracksOf = (videoIds) => {
     const unknown = videoIds.filter((videoId) => !found.has(videoId));
 
     if (unknown.length) {
       throw new BadRequest(
-        `Unknown videoId: ${unknown.join(", ")}. Use only videoId values returned by ${ASSISTANT_TOOLS.SEARCH_SONGS} while answering the current message.`,
+        `Unknown videoId: ${unknown.join(", ")}. Use only videoId values that a tool returned while answering the current message.`,
       );
     }
 
     return videoIds.map((videoId) => found.get(videoId));
+  };
+
+  const remember = (songs) =>
+    songs.forEach((song) => found.set(song.videoId, toTrack(song)));
+
+  const takePlaylistRequest = () => {
+    playlistRequest ??= consumePlaylistRequest(userId);
+
+    return playlistRequest;
+  };
+
+  const releasePlaylistRequest = async ({ force = false } = {}) => {
+    if (!playlistRequest || (isPlaylistRequestUsed && !force)) return;
+
+    const day = await playlistRequest.catch(() => null);
+
+    playlistRequest = null;
+    isPlaylistRequestUsed = false;
+
+    if (day) await refundPlaylistRequest(userId, day);
+  };
+
+  const reportLimit = (error) => {
+    if (error.code !== PLAN_LIMIT_CODE || reportedLimits.has(error.message)) {
+      return;
+    }
+
+    reportedLimits.add(error.message);
+    onLimit?.({ msg: error.message, code: error.code });
   };
 
   const handlers = new Map([
@@ -145,7 +216,7 @@ export const createToolbox = (userId, { onTool, onAction } = {}) => {
               ? outcomes[index]
               : [];
 
-            tracks.forEach((track) => found.set(track.videoId, track));
+            remember(tracks);
 
             return {
               query,
@@ -236,6 +307,93 @@ export const createToolbox = (userId, { onTool, onAction } = {}) => {
         };
       },
     ],
+    [
+      ASSISTANT_TOOLS.GET_LISTENING_PROFILE,
+      async () => {
+        const [history, liked] = await Promise.all([
+          historyService.getHistory(userId, {
+            limit: ASSISTANT_PROFILE_MAX_SONGS,
+          }),
+          likedSongService.getLikedSongs(userId),
+        ]);
+        const recentlyPlayed = history.songs.filter(isSavable);
+        const likedSongs = liked.songs
+          .filter(isSavable)
+          .slice(0, ASSISTANT_PROFILE_MAX_SONGS);
+
+        remember([...recentlyPlayed, ...likedSongs]);
+
+        return {
+          recentlyPlayed: recentlyPlayed.map(
+            ({ videoId, title, author, playCount }) => ({
+              videoId,
+              title,
+              channel: author,
+              playCount,
+            }),
+          ),
+          likedSongs: likedSongs.map(({ videoId, title, author }) => ({
+            videoId,
+            title,
+            channel: author,
+          })),
+        };
+      },
+    ],
+    [
+      ASSISTANT_TOOLS.GET_PLAYLIST_SONGS,
+      async ({ playlistId }) => {
+        const { name, songs, songCount } =
+          await playlistService.getPlaylistDetails(playlistId, userId);
+        const shown = songs
+          .filter(isSavable)
+          .slice(0, ASSISTANT_PLAYLIST_VIEW_MAX_SONGS);
+
+        remember(shown);
+
+        return {
+          playlistId,
+          name,
+          songCount,
+          songs: shown.map(({ videoId, title, author, duration }) => ({
+            videoId,
+            title,
+            channel: author,
+            duration,
+          })),
+        };
+      },
+    ],
+    [
+      ASSISTANT_TOOLS.REMOVE_SONGS_FROM_PLAYLIST,
+      async ({ playlistId, videoIds }) => {
+        const unique = [...new Set(videoIds)];
+        const { playlist, removed, songCount } =
+          await playlistService.removeSongsFromPlaylist(
+            playlistId,
+            userId,
+            unique,
+          );
+
+        if (removed) {
+          onAction?.({
+            type: ASSISTANT_ACTIONS.SONGS_REMOVED,
+            playlistId,
+            name: playlist.name,
+            songCount,
+            removed,
+          });
+        }
+
+        return {
+          playlistId,
+          name: playlist.name,
+          removed,
+          notInPlaylist: unique.length - removed,
+          songCount,
+        };
+      },
+    ],
   ]);
 
   const runTool = async ({ id, name, input }) => {
@@ -256,7 +414,13 @@ export const createToolbox = (userId, { onTool, onAction } = {}) => {
         );
       }
 
+      const usesPlaylistRequest = PLAYLIST_TOOLS.has(name);
+
+      if (usesPlaylistRequest) await takePlaylistRequest();
+
       const result = await handler(parsed.data);
+
+      if (usesPlaylistRequest) isPlaylistRequestUsed = true;
 
       report(ASSISTANT_TOOL_STATUS.DONE);
 
@@ -264,8 +428,11 @@ export const createToolbox = (userId, { onTool, onAction } = {}) => {
     } catch (error) {
       report(ASSISTANT_TOOL_STATUS.FAILED);
 
-      if (error instanceof CustomError)
+      if (error instanceof CustomError) {
+        reportLimit(error);
+
         return toResult(id, error.message, true);
+      }
 
       console.error(`[assistant] tool ${name} failed: ${error.message}`);
 
@@ -275,5 +442,6 @@ export const createToolbox = (userId, { onTool, onAction } = {}) => {
 
   return {
     run: (toolUses) => Promise.all(toolUses.map(runTool)),
+    releasePlaylistRequest,
   };
 };

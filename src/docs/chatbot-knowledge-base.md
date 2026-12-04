@@ -9,21 +9,22 @@
 
 ## 3. Where things are
 
-| Area              | How to get there                                                                      | What it is for                                                 |
-| ----------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Home              | Sidebar → "Home"                                                                      | Greeting, "Continue listening", latest "Recently played" songs |
-| Search            | Search box at the top ("Search for songs, artists, or albums"), or sidebar → "Search" | Find songs and play them                                       |
-| Your Library      | Sidebar → "Your Library"                                                              | All your playlists and Liked Songs                             |
-| Recently played   | Sidebar → "Recently played"                                                           | Your listening history                                         |
-| Liked Songs       | Sidebar → "Liked Songs"                                                               | Songs you have saved                                           |
-| Create a playlist | Sidebar → "Create Playlist"                                                           | New empty playlist                                             |
-| Pricing           | Sidebar → "Pricing" (at the bottom)                                                   | Compare Free and Premium, upgrade                              |
-| Profile           | Account menu (your name, top right) → "Profile"                                       | Avatar, display name, stats                                    |
-| Settings          | Account menu → "Settings"                                                             | Plan summary, email, password                                  |
-| Billing           | "Settings" → "Subscription" → "Manage" or "See plans"                                 | Subscription status, payment actions                           |
-| Sign out          | Account menu → "Sign out"                                                             | Sign out of Bloomify                                           |
-| Support chat      | Round chat button, bottom right ("Open support chat")                                 | Message the Bloomify team                                      |
-| Player            | Bar fixed at the bottom of the screen                                                 | Playback controls                                              |
+| Area               | How to get there                                                                      | What it is for                                                 |
+| ------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Home               | Sidebar → "Home"                                                                      | Greeting, "Continue listening", latest "Recently played" songs |
+| Search             | Search box at the top ("Search for songs, artists, or albums"), or sidebar → "Search" | Find songs and play them                                       |
+| Your Library       | Sidebar → "Your Library"                                                              | All your playlists and Liked Songs                             |
+| Recently played    | Sidebar → "Recently played"                                                           | Your listening history                                         |
+| Liked Songs        | Sidebar → "Liked Songs"                                                               | Songs you have saved                                           |
+| Create a playlist  | Sidebar → "Create Playlist"                                                           | New empty playlist                                             |
+| Pricing            | Sidebar → "Pricing" (at the bottom)                                                   | Compare Free and Premium, upgrade                              |
+| Profile            | Account menu (your name, top right) → "Profile"                                       | Avatar, display name, stats                                    |
+| Settings           | Account menu → "Settings"                                                             | Plan summary, email, password                                  |
+| Billing            | "Settings" → "Subscription" → "Manage" or "See plans"                                 | Subscription status, payment actions                           |
+| Sign out           | Account menu → "Sign out"                                                             | Sign out of Bloomify                                           |
+| Support chat       | Round chat button, bottom right ("Open support chat")                                 | Message the Bloomify team                                      |
+| Bloomify Assistant | Round chat button, bottom right → "Assistant" tab                                     | Ask about Bloomify, or have a playlist built                   |
+| Player             | Bar fixed at the bottom of the screen                                                 | Playback controls                                              |
 
 **On smaller screens:**
 
@@ -130,6 +131,18 @@ Free accounts can have up to 5 playlists with up to 50 songs each. Premium has n
 2. Type a name in "Playlist name".
 3. Click "Create". The new playlist opens.
 
+**Let Bloomify Assistant build a playlist**
+
+1. Click the round chat button at the bottom right, then the "Assistant" tab.
+2. Describe the playlist, for example "a chill playlist for a rainy day, 15 songs".
+3. The assistant finds the songs and creates the playlist. It appears as a card in the chat: click its name to open it, or its play button to listen.
+
+- The assistant can also add songs to a playlist the user already has.
+- Asked for something like "songs I might like", it picks songs based on what the user recently played and liked.
+- Asked to, it removes songs from a playlist, for example "remove the upbeat songs from my Rainy Day playlist".
+- It cannot rename or delete playlists.
+- A question that makes the assistant search for songs or save them is a playlist request. Free accounts get 2 playlist requests a day and Premium 10, counted from 00:00 UTC. Each one also counts as one of the day's AI Assistant questions. The playlist and song limits of the plan still apply.
+
 **Add songs**
 
 - On the playlist page, click "Add songs", search, then click "Add". Songs that are already in the playlist show "Already in this playlist".
@@ -174,13 +187,15 @@ If a playlist page shows "Playlist not found", the playlist was deleted or the l
 
 ## 9. Plans and pricing
 
-|                                      | Free      | Premium                                  |
-| ------------------------------------ | --------- | ---------------------------------------- |
-| Price                                | $0        | $4.99/month, or $49.99/year ("Save 17%") |
-| Listening, search, playback controls | Unlimited | Unlimited                                |
-| Playlists                            | Up to 5   | Unlimited                                |
-| Songs per playlist                   | Up to 50  | Unlimited                                |
-| Liked songs                          | Up to 100 | Unlimited                                |
+|                                                     | Free      | Premium                                  |
+| --------------------------------------------------- | --------- | ---------------------------------------- |
+| Price                                               | $0        | $4.99/month, or $49.99/year ("Save 17%") |
+| Listening, search, playback controls                | Unlimited | Unlimited                                |
+| Playlists                                           | Up to 5   | Unlimited                                |
+| Songs per playlist                                  | Up to 50  | Unlimited                                |
+| Liked songs                                         | Up to 100 | Unlimited                                |
+| AI Assistant questions                              | 10 a day  | 30 a day                                 |
+| Of those, questions that build or add to a playlist | 2 a day   | 10 a day                                 |
 
 Prices are shown in US dollars on the Pricing page. Use the "Monthly" / "Yearly" switch to compare billing cycles.
 

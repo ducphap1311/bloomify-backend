@@ -8,6 +8,7 @@ import { getUserPlan } from "./plan.service.js";
 import {
   ASSISTANT_DAILY_LIMIT_TIMEZONE,
   ASSISTANT_DAILY_LIMITS,
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
   PLAN_LIMIT_CODE,
   PLANS,
 } from "../constants/index.js";
@@ -17,7 +18,7 @@ const today = () =>
     timeZone: ASSISTANT_DAILY_LIMIT_TIMEZONE,
   }).format(new Date());
 
-const limitReached = (plan) => {
+const questionLimitReached = (plan) => {
   const limit = ASSISTANT_DAILY_LIMITS[plan];
 
   if (plan !== PLANS.FREE) {
@@ -32,19 +33,34 @@ const limitReached = (plan) => {
   );
 };
 
-export const consumeQuestion = async (userId) => {
+const playlistLimitReached = (plan) => {
+  const limit = ASSISTANT_PLAYLIST_DAILY_LIMITS[plan];
+
+  if (plan !== PLANS.FREE) {
+    return new TooManyRequests(
+      `Premium is limited to ${limit} playlist requests per day. Please try again tomorrow.`,
+    );
+  }
+
+  return new TooManyRequests(
+    `Free plan is limited to ${limit} playlist requests per day. Upgrade to Premium for ${ASSISTANT_PLAYLIST_DAILY_LIMITS[PLANS.PREMIUM]} per day.`,
+    PLAN_LIMIT_CODE,
+  );
+};
+
+const consume = async (userId, field, limits, limitReached) => {
   const plan = await getUserPlan(userId);
   const day = today();
 
   await AssistantUsage.updateOne(
     { userId, day },
-    { $setOnInsert: { count: 0 } },
+    { $setOnInsert: { count: 0, playlistCount: 0 } },
     { upsert: true },
   );
 
   const { modifiedCount } = await AssistantUsage.updateOne(
-    { userId, day, count: { $lt: ASSISTANT_DAILY_LIMITS[plan] } },
-    { $inc: { count: 1 } },
+    { userId, day, [field]: { $not: { $gte: limits[plan] } } },
+    { $inc: { [field]: 1 } },
   );
 
   if (modifiedCount === 0) throw limitReached(plan);
@@ -52,9 +68,25 @@ export const consumeQuestion = async (userId) => {
   return day;
 };
 
-export const refundQuestion = async (userId, day) => {
+const refund = async (userId, day, field) => {
   await AssistantUsage.updateOne(
-    { userId, day, count: { $gt: 0 } },
-    { $inc: { count: -1 } },
+    { userId, day, [field]: { $gt: 0 } },
+    { $inc: { [field]: -1 } },
   );
 };
+
+export const consumeQuestion = (userId) =>
+  consume(userId, "count", ASSISTANT_DAILY_LIMITS, questionLimitReached);
+
+export const refundQuestion = (userId, day) => refund(userId, day, "count");
+
+export const consumePlaylistRequest = (userId) =>
+  consume(
+    userId,
+    "playlistCount",
+    ASSISTANT_PLAYLIST_DAILY_LIMITS,
+    playlistLimitReached,
+  );
+
+export const refundPlaylistRequest = (userId, day) =>
+  refund(userId, day, "playlistCount");

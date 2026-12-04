@@ -30,6 +30,7 @@ const actionSchema = new Schema(
       required: true,
     },
     added: Number,
+    removed: Number,
   },
   { _id: false },
 );

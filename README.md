@@ -9,7 +9,7 @@ REST API and realtime server for **Bloomify**, a music streaming web app. Users 
 - **Plans**: Free and Premium. Free accounts are limited to 5 playlists, 50 songs per playlist and 100 liked songs
 - **Billing**: Stripe Checkout (monthly or yearly), customer portal and webhooks
 - **Support chat**: live chat between users and the support team over Socket.IO, with an admin page at `/admin`
-- **AI assistant**: answers questions about the app using Anthropic Claude, with streaming replies, a daily question quota per plan and optional RAG over a knowledge base
+- **AI assistant**: answers questions about the app and builds playlists on request using Anthropic Claude, with streaming replies, tool use, daily quotas per plan and optional RAG over a knowledge base
 - **Email queue**: password reset and payment emails are sent in the background with retries
 - **API docs**: OpenAPI 3.1 spec with Swagger UI
 
@@ -128,6 +128,22 @@ Emails are not sent inside the request. The API adds a job to a BullMQ queue and
 - The queue runs on its own Redis with the `noeviction` policy, so jobs are never evicted, while the cache Redis can evict old keys freely
 - If the queue Redis is down, the email is sent directly, so no email is dropped
 - On shutdown, the worker finishes the jobs in progress before the process exits
+
+## AI playlist builder
+
+The assistant can act on the user's library, not only answer questions. A request like "make me a chill playlist for a rainy day" runs a tool loop with Claude:
+
+1. Claude picks songs it knows and looks them up with `search_songs`, which runs several YouTube searches at once
+2. It saves them with `create_playlist` or `add_songs_to_playlist`. `list_playlists`, `get_playlist_songs` and `get_listening_profile` let it work with the playlists the user already has and with what they recently played and liked, and `remove_songs_from_playlist` takes songs out when the user asks
+3. The stream sends `tool` and `action` events on the way, so the client can show progress and the new playlist before the answer is finished
+
+What keeps it safe and cheap:
+
+- The only thing a tool can take away is a song from a playlist, and the assistant is told to do that only when the user asks. Playlists are never renamed or deleted, and every call runs as the signed-in user
+- A video id is accepted only if a tool returned it while answering the same question, so Claude cannot save an id it made up
+- A question gets at most 6 tool rounds and 45 searches
+- Searching and saving count as one playlist request per question: 2 a day on Free, 10 on Premium. The request is given back when the tools did not work
+- A question that failed before anything changed is not counted
 
 ## Deployment
 

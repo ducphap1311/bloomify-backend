@@ -15,8 +15,8 @@ import { ServiceUnavailable } from "../errors/index.js";
 import { getAnthropic } from "../integrations/anthropic.js";
 import {
   ASSISTANT_CONTEXT_MESSAGES,
+  ASSISTANT_DEFAULT_EFFORT,
   ASSISTANT_DEFAULT_MODEL,
-  ASSISTANT_EFFORT,
   ASSISTANT_FALLBACK_BETA,
   ASSISTANT_HISTORY_LIMIT,
   ASSISTANT_MAX_TOKENS,
@@ -33,6 +33,9 @@ const NEWEST_FIRST = { createdAt: -1, _id: -1 };
 
 const assistantModel = () =>
   process.env.ASSISTANT_MODEL?.trim() || ASSISTANT_DEFAULT_MODEL;
+
+const assistantEffort = () =>
+  process.env.ASSISTANT_EFFORT?.trim() || ASSISTANT_DEFAULT_EFFORT;
 
 const withActions = (actions) => (actions?.length ? { actions } : {});
 
@@ -108,7 +111,7 @@ const buildRequest = async (userId, question) => {
     max_tokens: ASSISTANT_MAX_TOKENS,
     betas: [ASSISTANT_FALLBACK_BETA],
     fallbacks: "default",
-    output_config: { effort: ASSISTANT_EFFORT },
+    output_config: { effort: assistantEffort() },
     tools: ASSISTANT_TOOL_DEFINITIONS,
     system: [
       {
@@ -204,35 +207,56 @@ const saveAnswer = async (userId, question, { response, answer }, actions) => {
   return { answer, refused: false, ...withActions(actions) };
 };
 
-const withQuota = async (userId, run, signal) => {
+const withQuota = async (
+  userId,
+  run,
+  { signal, onTool, onAction, onLimit } = {},
+) => {
   const day = await consumeQuestion(userId);
   const actions = [];
+  const toolbox = createToolbox(userId, {
+    onTool,
+    onLimit,
+    onAction: (action) => {
+      actions.push(action);
+      onAction?.(action);
+    },
+  });
 
   try {
-    return await run(actions);
+    return await run(toolbox, actions);
   } catch (error) {
     if (signal?.aborted) throw error;
 
-    if (!actions.length) await refundQuestion(userId, day);
+    if (!actions.length) {
+      await refundQuestion(userId, day);
+      await toolbox.releasePlaylistRequest({ force: true });
+    }
 
     throw toServiceError(error);
   }
 };
 
+const answerWith = async (userId, question, send, toolbox, actions, signal) => {
+  const request = await buildRequest(userId, question);
+  const reply = await converse(request, send, toolbox, signal);
+
+  await toolbox.releasePlaylistRequest();
+
+  return saveAnswer(userId, question, reply, actions);
+};
+
 const ask = async (userId, question) => {
-  const { answer, actions } = await withQuota(userId, async (performed) => {
+  const { answer, actions } = await withQuota(userId, (toolbox, performed) => {
     const client = getAnthropic();
-    const request = await buildRequest(userId, question);
-    const toolbox = createToolbox(userId, {
-      onAction: (action) => performed.push(action),
-    });
-    const reply = await converse(
-      request,
+
+    return answerWith(
+      userId,
+      question,
       (params) => client.beta.messages.create(params),
       toolbox,
+      performed,
     );
-
-    return saveAnswer(userId, question, reply, performed);
   });
 
   return { answer, ...withActions(actions) };
@@ -241,25 +265,20 @@ const ask = async (userId, question) => {
 const askStream = (
   userId,
   question,
-  { onStart, onText, onTool, onAction, signal },
+  { onStart, onText, onTool, onAction, onLimit, signal },
 ) =>
   withQuota(
     userId,
-    async (performed) => {
+    (toolbox, performed) => {
       const client = getAnthropic();
-      const request = await buildRequest(userId, question);
-      const toolbox = createToolbox(userId, {
-        onTool,
-        onAction: (action) => {
-          performed.push(action);
-          onAction?.(action);
-        },
-      });
+      let hasStarted = false;
       let hasText = false;
 
-      onStart();
-
       const send = (params) => {
+        if (!hasStarted) onStart();
+
+        hasStarted = true;
+
         const stream = client.beta.messages.stream(params, { signal });
         let isFirstText = true;
 
@@ -274,14 +293,9 @@ const askStream = (
         return stream.finalMessage();
       };
 
-      return saveAnswer(
-        userId,
-        question,
-        await converse(request, send, toolbox, signal),
-        performed,
-      );
+      return answerWith(userId, question, send, toolbox, performed, signal);
     },
-    signal,
+    { signal, onTool, onAction, onLimit },
   );
 
 const listMessages = async (userId) => {

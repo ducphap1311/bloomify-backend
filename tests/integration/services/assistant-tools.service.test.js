@@ -3,12 +3,18 @@ import {
   ASSISTANT_TOOL_DEFINITIONS,
   createToolbox,
 } from "../../../src/services/assistant-tools.service.js";
+import { recordPlay } from "../../../src/services/history.service.js";
+import { likeSong } from "../../../src/services/liked-song.service.js";
 import * as playlistService from "../../../src/services/playlist.service.js";
+import AssistantUsage from "../../../src/models/assistant-usage.model.js";
 import Playlist from "../../../src/models/playlist.model.js";
 import PlaylistSong from "../../../src/models/playlist-song.model.js";
 import { getInnertube } from "../../../src/integrations/youtube.js";
 import {
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
   ASSISTANT_PLAYLIST_MAX_SONGS,
+  ASSISTANT_PLAYLIST_VIEW_MAX_SONGS,
+  ASSISTANT_PROFILE_MAX_SONGS,
   ASSISTANT_SEARCH_MAX_PER_QUESTION,
   ASSISTANT_SEARCH_MAX_QUERIES,
   ASSISTANT_SEARCH_RESULTS_PER_QUERY,
@@ -27,16 +33,33 @@ vi.mock("../../../src/integrations/youtube.js", () => ({
   getInnertube: vi.fn(),
 }));
 
-const { SEARCH_SONGS, LIST_PLAYLISTS, CREATE_PLAYLIST, ADD_SONGS_TO_PLAYLIST } =
-  ASSISTANT_TOOLS;
+const {
+  SEARCH_SONGS,
+  LIST_PLAYLISTS,
+  CREATE_PLAYLIST,
+  ADD_SONGS_TO_PLAYLIST,
+  GET_LISTENING_PROFILE,
+  GET_PLAYLIST_SONGS,
+  REMOVE_SONGS_FROM_PLAYLIST,
+} = ASSISTANT_TOOLS;
 
-const openToolbox = async (overrides) => {
-  const user = await createUser(overrides);
+const today = () => new Date().toISOString().slice(0, 10);
+
+const playlistRequestsOf = async (user) =>
+  (await AssistantUsage.findOne({ userId: user._id, day: today() }).lean())
+    ?.playlistCount ?? 0;
+
+const usePlaylistRequests = (user, playlistCount) =>
+  AssistantUsage.create({ userId: user._id, day: today(), playlistCount });
+
+const toolboxFor = (user) => {
   const tools = [];
   const actions = [];
+  const limits = [];
   const toolbox = createToolbox(String(user._id), {
     onTool: (tool) => tools.push(tool),
     onAction: (action) => actions.push(action),
+    onLimit: (limit) => limits.push(limit),
   });
 
   const call = async (name, input) => {
@@ -53,8 +76,11 @@ const openToolbox = async (overrides) => {
     await call(SEARCH_SONGS, { queries: ["mix"] });
   };
 
-  return { user, toolbox, call, find, tools, actions };
+  return { user, toolbox, call, find, tools, actions, limits };
 };
+
+const openToolbox = async (overrides) =>
+  toolboxFor(await createUser(overrides));
 
 const fillPlaylist = async (playlistId, count) => {
   const songs = await createSongs(count);
@@ -290,7 +316,7 @@ describe("create_playlist", () => {
 
     expect(isError).toBe(true);
     expect(data).toBe(
-      "Unknown videoId: made-up-id. Use only videoId values returned by search_songs while answering the current message.",
+      "Unknown videoId: made-up-id. Use only videoId values that a tool returned while answering the current message.",
     );
     expect(await Playlist.countDocuments()).toBe(0);
     expect(actions).toEqual([]);
@@ -502,6 +528,393 @@ describe("list_playlists", () => {
           { playlistId: String(playlist._id), name: "Mine", songCount: 2 },
         ],
       },
+    });
+  });
+});
+
+describe("get_listening_profile", () => {
+  it("returns what the user recently played and liked", async () => {
+    const { user, call } = await openToolbox();
+    const stranger = await createUser();
+    const played = makeTrack({ author: "Vũ." });
+    const liked = makeTrack();
+    await recordPlay(user._id, played);
+    await recordPlay(user._id, played);
+    await likeSong(user._id, liked);
+    await recordPlay(stranger._id, makeTrack());
+    await likeSong(stranger._id, makeTrack());
+
+    expect(await call(GET_LISTENING_PROFILE, {})).toEqual({
+      isError: false,
+      data: {
+        recentlyPlayed: [
+          {
+            videoId: played.videoId,
+            title: played.title,
+            channel: "Vũ.",
+            playCount: 2,
+          },
+        ],
+        likedSongs: [
+          {
+            videoId: liked.videoId,
+            title: liked.title,
+            channel: liked.author,
+          },
+        ],
+      },
+    });
+  });
+
+  it("returns empty lists for a user who has not listened yet", async () => {
+    const { call } = await openToolbox();
+
+    expect((await call(GET_LISTENING_PROFILE, {})).data).toEqual({
+      recentlyPlayed: [],
+      likedSongs: [],
+    });
+  });
+
+  it("keeps each list short", async () => {
+    const { user, call } = await openToolbox();
+    for (let i = 0; i < ASSISTANT_PROFILE_MAX_SONGS + 1; i += 1) {
+      const track = makeTrack();
+      await recordPlay(user._id, track);
+      await likeSong(user._id, track);
+    }
+
+    const { data } = await call(GET_LISTENING_PROFILE, {});
+
+    expect(data.recentlyPlayed).toHaveLength(ASSISTANT_PROFILE_MAX_SONGS);
+    expect(data.likedSongs).toHaveLength(ASSISTANT_PROFILE_MAX_SONGS);
+  });
+
+  it("lets its songs be saved without a search", async () => {
+    const { user, call, actions } = await openToolbox();
+    const played = makeTrack();
+    await recordPlay(user._id, played);
+    await call(GET_LISTENING_PROFILE, {});
+
+    const { isError, data } = await call(CREATE_PLAYLIST, {
+      name: "My most played",
+      videoIds: [played.videoId],
+    });
+
+    expect(isError).toBe(false);
+    expect(await videoIdsOf(data.playlistId)).toEqual([played.videoId]);
+    expect(actions).toHaveLength(1);
+    expect(getInnertube).not.toHaveBeenCalled();
+  });
+});
+
+describe("get_playlist_songs", () => {
+  const openWithSongs = async (tracks, overrides) => {
+    const opened = await openToolbox(overrides);
+    const playlist = await playlistService.createPlaylist(opened.user._id, {
+      name: "Mix",
+    });
+
+    await playlistService.addSongsToPlaylist(
+      playlist._id,
+      opened.user._id,
+      tracks,
+    );
+
+    return { ...opened, playlistId: String(playlist._id) };
+  };
+
+  it("lists the songs of the playlist in playing order", async () => {
+    const first = makeTrack();
+    const second = makeTrack({ author: "Vũ." });
+    const { call, playlistId } = await openWithSongs([first, second]);
+
+    expect(await call(GET_PLAYLIST_SONGS, { playlistId })).toEqual({
+      isError: false,
+      data: {
+        playlistId,
+        name: "Mix",
+        songCount: 2,
+        songs: [
+          {
+            videoId: first.videoId,
+            title: first.title,
+            channel: first.author,
+            duration: first.duration,
+          },
+          {
+            videoId: second.videoId,
+            title: second.title,
+            channel: "Vũ.",
+            duration: second.duration,
+          },
+        ],
+      },
+    });
+  });
+
+  it("shows only the first songs of a long playlist", async () => {
+    const { call, playlistId } = await openWithSongs([], { plan: "premium" });
+    await fillPlaylist(playlistId, ASSISTANT_PLAYLIST_VIEW_MAX_SONGS + 1);
+
+    const { data } = await call(GET_PLAYLIST_SONGS, { playlistId });
+
+    expect(data.songCount).toBe(ASSISTANT_PLAYLIST_VIEW_MAX_SONGS + 1);
+    expect(data.songs).toHaveLength(ASSISTANT_PLAYLIST_VIEW_MAX_SONGS);
+  });
+
+  it("hides the playlist of another user", async () => {
+    const { call } = await openToolbox();
+    const other = await openWithSongs([makeTrack()]);
+
+    expect(
+      await call(GET_PLAYLIST_SONGS, { playlistId: other.playlistId }),
+    ).toEqual({ isError: true, data: "Playlist not found" });
+  });
+
+  it("lets its songs be added to another playlist without a search", async () => {
+    const track = makeTrack();
+    const { user, call, playlistId } = await openWithSongs([track]);
+    const target = await playlistService.createPlaylist(user._id, {
+      name: "Copy",
+    });
+    await call(GET_PLAYLIST_SONGS, { playlistId });
+
+    const { data } = await call(ADD_SONGS_TO_PLAYLIST, {
+      playlistId: String(target._id),
+      videoIds: [track.videoId],
+    });
+
+    expect(data).toMatchObject({ added: 1, songCount: 1 });
+    expect(getInnertube).not.toHaveBeenCalled();
+  });
+});
+
+describe("remove_songs_from_playlist", () => {
+  const openWithSongs = async (tracks) => {
+    const opened = await openToolbox();
+    const playlist = await playlistService.createPlaylist(opened.user._id, {
+      name: "Mix",
+    });
+
+    await playlistService.addSongsToPlaylist(
+      playlist._id,
+      opened.user._id,
+      tracks,
+    );
+
+    return { ...opened, playlistId: String(playlist._id) };
+  };
+
+  it("removes the songs and reports the action", async () => {
+    const [first, second, third] = [makeTrack(), makeTrack(), makeTrack()];
+    const { call, actions, playlistId } = await openWithSongs([
+      first,
+      second,
+      third,
+    ]);
+
+    const { isError, data } = await call(REMOVE_SONGS_FROM_PLAYLIST, {
+      playlistId,
+      videoIds: [first.videoId, third.videoId, first.videoId],
+    });
+
+    expect(isError).toBe(false);
+    expect(data).toEqual({
+      playlistId,
+      name: "Mix",
+      removed: 2,
+      notInPlaylist: 0,
+      songCount: 1,
+    });
+    expect(await videoIdsOf(playlistId)).toEqual([second.videoId]);
+    expect(actions).toEqual([
+      {
+        type: "songs_removed",
+        playlistId,
+        name: "Mix",
+        songCount: 1,
+        removed: 2,
+      },
+    ]);
+  });
+
+  it("reports no action when none of the songs is in the playlist", async () => {
+    const { call, actions, playlistId } = await openWithSongs([makeTrack()]);
+
+    const { data } = await call(REMOVE_SONGS_FROM_PLAYLIST, {
+      playlistId,
+      videoIds: ["not-in-this-playlist"],
+    });
+
+    expect(data).toMatchObject({ removed: 0, notInPlaylist: 1, songCount: 1 });
+    expect(actions).toEqual([]);
+  });
+
+  it("hides the playlist of another user", async () => {
+    const track = makeTrack();
+    const { call, actions } = await openToolbox();
+    const other = await openWithSongs([track]);
+
+    expect(
+      await call(REMOVE_SONGS_FROM_PLAYLIST, {
+        playlistId: other.playlistId,
+        videoIds: [track.videoId],
+      }),
+    ).toEqual({ isError: true, data: "Playlist not found" });
+    expect(await videoIdsOf(other.playlistId)).toEqual([track.videoId]);
+    expect(actions).toEqual([]);
+  });
+
+  it("rejects a call that names no songs", async () => {
+    const { call, playlistId } = await openWithSongs([makeTrack()]);
+
+    const { isError, data } = await call(REMOVE_SONGS_FROM_PLAYLIST, {
+      playlistId,
+      videoIds: [],
+    });
+
+    expect(isError).toBe(true);
+    expect(data).toMatch(/^Invalid input:/);
+    expect(await videoIdsOf(playlistId)).toHaveLength(1);
+  });
+
+  it("does not use a playlist request", async () => {
+    const track = makeTrack();
+    const { user, call, playlistId } = await openWithSongs([track]);
+
+    await call(GET_PLAYLIST_SONGS, { playlistId });
+    await call(REMOVE_SONGS_FROM_PLAYLIST, {
+      playlistId,
+      videoIds: [track.videoId],
+    });
+
+    expect(await playlistRequestsOf(user)).toBe(0);
+  });
+});
+
+describe("playlist requests", () => {
+  const FREE_LIMIT = ASSISTANT_PLAYLIST_DAILY_LIMITS.free;
+  const PREMIUM_LIMIT = ASSISTANT_PLAYLIST_DAILY_LIMITS.premium;
+  const FREE_LIMIT_MSG = `Free plan is limited to ${FREE_LIMIT} playlist requests per day. Upgrade to Premium for ${PREMIUM_LIMIT} per day.`;
+
+  it("takes one request for the whole question", async () => {
+    const { user, call, find } = await openToolbox();
+    const track = makeTrack();
+    await find([track]);
+    await find([track]);
+
+    await call(CREATE_PLAYLIST, { name: "Mix", videoIds: [track.videoId] });
+
+    expect(await playlistRequestsOf(user)).toBe(1);
+  });
+
+  it("takes none for looking things up or for an input it rejects", async () => {
+    const { user, call } = await openToolbox();
+
+    await call(LIST_PLAYLISTS, {});
+    await call(GET_LISTENING_PROFILE, {});
+    await call(SEARCH_SONGS, { queries: [] });
+
+    expect(await playlistRequestsOf(user)).toBe(0);
+  });
+
+  it("stops a Free user at the daily limit and reports it once", async () => {
+    const { user, call, limits } = await openToolbox();
+    await usePlaylistRequests(user, FREE_LIMIT);
+
+    const first = await call(SEARCH_SONGS, { queries: ["mix"] });
+    const second = await call(SEARCH_SONGS, { queries: ["more"] });
+
+    expect([first, second]).toEqual([
+      { isError: true, data: FREE_LIMIT_MSG },
+      { isError: true, data: FREE_LIMIT_MSG },
+    ]);
+    expect(limits).toEqual([
+      { msg: FREE_LIMIT_MSG, code: "PLAN_LIMIT_REACHED" },
+    ]);
+    expect(getInnertube).not.toHaveBeenCalled();
+    expect(await playlistRequestsOf(user)).toBe(FREE_LIMIT);
+  });
+
+  it("stops a Premium user later and without the upgrade report", async () => {
+    const { user, find } = await openToolbox({ plan: "premium" });
+    const nextQuestion = toolboxFor(user);
+    await usePlaylistRequests(user, PREMIUM_LIMIT - 1);
+
+    await find([makeTrack()]);
+    const blocked = await nextQuestion.call(SEARCH_SONGS, {
+      queries: ["mix"],
+    });
+
+    expect(await playlistRequestsOf(user)).toBe(PREMIUM_LIMIT);
+    expect(blocked).toEqual({
+      isError: true,
+      data: `Premium is limited to ${PREMIUM_LIMIT} playlist requests per day. Please try again tomorrow.`,
+    });
+    expect(nextQuestion.limits).toEqual([]);
+  });
+
+  it("reports the limits of the library as well", async () => {
+    const { user, call, find, limits } = await openToolbox();
+    const track = makeTrack();
+    await Playlist.insertMany(
+      Array.from({ length: FREE_LIMITS.PLAYLISTS }, (_, index) => ({
+        ownerId: user._id,
+        name: `Playlist ${index}`,
+      })),
+    );
+    await find([track]);
+
+    await call(CREATE_PLAYLIST, { name: "Mix", videoIds: [track.videoId] });
+
+    expect(limits).toEqual([
+      {
+        msg: `Free plan is limited to ${FREE_LIMITS.PLAYLISTS} playlists. Upgrade to create more.`,
+        code: "PLAN_LIMIT_REACHED",
+      },
+    ]);
+  });
+
+  describe("releasePlaylistRequest", () => {
+    it("gives the request back when no tool call worked", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { user, toolbox, call } = await openToolbox();
+      getInnertube.mockRejectedValue(new Error("YouTube is down"));
+      await call(SEARCH_SONGS, { queries: ["mix"] });
+
+      await toolbox.releasePlaylistRequest();
+
+      expect(await playlistRequestsOf(user)).toBe(0);
+    });
+
+    it("keeps the request once a tool call worked", async () => {
+      const { user, toolbox, find } = await openToolbox();
+      await find([makeTrack()]);
+
+      await toolbox.releasePlaylistRequest();
+
+      expect(await playlistRequestsOf(user)).toBe(1);
+    });
+
+    it("gives a used request back when forced, and only once", async () => {
+      const { user, toolbox, find } = await openToolbox();
+      await usePlaylistRequests(user, 1);
+      await find([makeTrack()]);
+
+      await toolbox.releasePlaylistRequest({ force: true });
+      await toolbox.releasePlaylistRequest({ force: true });
+
+      expect(await playlistRequestsOf(user)).toBe(1);
+    });
+
+    it("does nothing when no request was taken", async () => {
+      const { user, toolbox, call } = await openToolbox();
+      await usePlaylistRequests(user, 1);
+      await call(LIST_PLAYLISTS, {});
+
+      await toolbox.releasePlaylistRequest({ force: true });
+
+      expect(await playlistRequestsOf(user)).toBe(1);
     });
   });
 });

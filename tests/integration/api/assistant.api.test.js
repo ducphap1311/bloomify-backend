@@ -2,9 +2,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import app from "../../../src/app.js";
+import AssistantUsage from "../../../src/models/assistant-usage.model.js";
 import Playlist from "../../../src/models/playlist.model.js";
 import { getInnertube } from "../../../src/integrations/youtube.js";
 import {
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
   ASSISTANT_RATE_LIMIT_MAX,
   ASSISTANT_REFUSAL_ANSWER,
 } from "../../../src/constants/index.js";
@@ -157,6 +159,42 @@ describe("POST /assistant/ask/stream", () => {
       content: "Rainy Day is ready.",
       actions: [action],
     });
+  });
+
+  it("streams a limit event when the playlist requests are used up", async () => {
+    const user = await createUser();
+    const [search] = playlistReplies();
+    await AssistantUsage.create({
+      userId: user._id,
+      day: new Date().toISOString().slice(0, 10),
+      playlistCount: ASSISTANT_PLAYLIST_DAILY_LIMITS.free,
+    });
+    anthropic.beta.messages.stream
+      .mockReturnValueOnce(fakeStream([], { reply: search }))
+      .mockReturnValueOnce(fakeStream(["You are out for today."]));
+
+    const res = await streamAs(user, { question: "Make me a playlist" });
+
+    expect(eventsOf(res)).toEqual([
+      {
+        event: "tool",
+        data: { id: "toolu_1", name: "search_songs", status: "running" },
+      },
+      {
+        event: "tool",
+        data: { id: "toolu_1", name: "search_songs", status: "failed" },
+      },
+      {
+        event: "limit",
+        data: {
+          msg: "Free plan is limited to 2 playlist requests per day. Upgrade to Premium for 10 per day.",
+          code: "PLAN_LIMIT_REACHED",
+        },
+      },
+      { event: "delta", data: { text: "You are out for today." } },
+      { event: "done", data: { answer: "You are out for today." } },
+    ]);
+    expect(await Playlist.countDocuments()).toBe(0);
   });
 
   it("sends a refusal event so the partial text can be replaced", async () => {

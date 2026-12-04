@@ -13,6 +13,7 @@ import {
   ASSISTANT_ACTIONS,
   ASSISTANT_DAILY_LIMITS,
   ASSISTANT_HISTORY_LIMIT,
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
   ASSISTANT_RATE_LIMIT_MAX,
   ASSISTANT_TOOL_STATUS,
   ASSISTANT_TOOLS,
@@ -24,8 +25,7 @@ const tags = ["Assistant"];
 
 const limits = `Up to ${ASSISTANT_RATE_LIMIT_MAX} questions per minute, and ${ASSISTANT_DAILY_LIMITS[PLANS.FREE]} (Free) or ${ASSISTANT_DAILY_LIMITS[PLANS.PREMIUM]} (Premium) per day, reset at 00:00 UTC.`;
 
-const abilities =
-  "The assistant can also search for songs, create a playlist and add songs to a playlist of the user. What it changed comes back in actions.";
+const abilities = `The assistant can also search for songs, create a playlist, add songs to or remove songs from a playlist of the user, and look at what the user recently played and liked. What it changed comes back in actions. Searching for and saving songs counts as one playlist request per question: ${ASSISTANT_PLAYLIST_DAILY_LIMITS[PLANS.FREE]} (Free) or ${ASSISTANT_PLAYLIST_DAILY_LIMITS[PLANS.PREMIUM]} (Premium) per day, reset at 00:00 UTC. Past that the question is still answered, without a new playlist.`;
 
 const actions = {
   ...listOf("AssistantAction"),
@@ -44,6 +44,7 @@ const streamEvents = `Each event is "event: <name>" then "data: <JSON>":
 - delta {"text"}: the next piece of the answer
 - tool {"id", "name", "status"}: a tool call is ${Object.values(ASSISTANT_TOOL_STATUS).join(", ")}. name is one of ${Object.values(ASSISTANT_TOOLS).join(", ")}
 - action {"type", "playlistId", "name", "songCount", "added"?}: the user's library changed. type is one of ${Object.values(ASSISTANT_ACTIONS).join(", ")}
+- limit {"msg", "code"}: a Free plan limit stopped a tool, code is ${PLAN_LIMIT_CODE}. The answer still follows
 - done {"answer", "actions"?}: the full answer and every action of this answer, the stream ends
 - refusal {"answer", "actions"?}: replace what was shown with this answer, the stream ends
 - error {"msg"}: failed midway, the stream ends. Actions already sent are not undone

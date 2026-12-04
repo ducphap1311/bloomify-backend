@@ -5,6 +5,7 @@ import { getLimits, planLimitError } from "./plan.service.js";
 // models
 import Playlist from "../models/playlist.model.js";
 import PlaylistSong from "../models/playlist-song.model.js";
+import Song from "../models/song.model.js";
 // errors
 import { BadRequest, Conflict, NotFound } from "../errors/index.js";
 
@@ -214,6 +215,25 @@ const removeSongFromPlaylist = async (playlistId, ownerId, songId) => {
   if (!removed) throw new NotFound("Song is not in this playlist");
 };
 
+const removeSongsFromPlaylist = async (playlistId, ownerId, videoIds) => {
+  const playlist = await getOwnedPlaylist(playlistId, ownerId);
+
+  const songs = await Song.find({ videoId: { $in: videoIds } })
+    .select("_id")
+    .lean();
+
+  const { deletedCount } = await PlaylistSong.deleteMany({
+    playlistId,
+    songId: { $in: songs.map((song) => song._id) },
+  });
+
+  return {
+    playlist,
+    removed: deletedCount,
+    songCount: await PlaylistSong.countDocuments({ playlistId }),
+  };
+};
+
 const deletePlaylist = async (playlistId, ownerId) => {
   const playlist = await getOwnedPlaylist(playlistId, ownerId);
 
@@ -266,6 +286,7 @@ export {
   addSongToPlaylist,
   addSongsToPlaylist,
   removeSongFromPlaylist,
+  removeSongsFromPlaylist,
   deletePlaylist,
   reorderPlaylistSongs,
   searchSongsForPlaylist,

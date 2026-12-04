@@ -21,6 +21,11 @@ const assistantUsageSchema = new Schema(
       default: 0,
       min: 0,
     },
+    playlistCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },

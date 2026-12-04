@@ -7,6 +7,10 @@ import {
   listMessages,
 } from "../../../src/services/assistant.service.js";
 import { ASSISTANT_TOOL_DEFINITIONS } from "../../../src/services/assistant-tools.service.js";
+import {
+  addSongsToPlaylist,
+  createPlaylist,
+} from "../../../src/services/playlist.service.js";
 import AssistantMessage from "../../../src/models/assistant-message.model.js";
 import AssistantUsage from "../../../src/models/assistant-usage.model.js";
 import Playlist from "../../../src/models/playlist.model.js";
@@ -21,6 +25,7 @@ import {
   ASSISTANT_CONTEXT_MESSAGES,
   ASSISTANT_DAILY_LIMITS,
   ASSISTANT_HISTORY_LIMIT,
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
   ASSISTANT_RAG_SYSTEM_PROMPT,
   ASSISTANT_REFUSAL_ANSWER,
   ASSISTANT_SYSTEM_PROMPT,
@@ -61,6 +66,9 @@ const stream = vi.fn();
 const usedToday = async (userId) =>
   (await AssistantUsage.findOne({ userId }).lean())?.count ?? 0;
 
+const playlistRequestsToday = async (userId) =>
+  (await AssistantUsage.findOne({ userId }).lean())?.playlistCount ?? 0;
+
 const alternating = (count) =>
   Array.from({ length: count }, (_, index) =>
     index % 2 === 0 ? "user" : "assistant",
@@ -87,6 +95,7 @@ const savedMessages = async (userId) =>
 
 beforeEach(() => {
   vi.stubEnv("ASSISTANT_MODEL", "");
+  vi.stubEnv("ASSISTANT_EFFORT", "");
   vi.stubEnv("ASSISTANT_RAG", "off");
   getAnthropic.mockReturnValue({ beta: { messages: { create, stream } } });
 });
@@ -223,7 +232,7 @@ describe("ask", () => {
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "low" },
+      output_config: { effort: "high" },
       tools: ASSISTANT_TOOL_DEFINITIONS,
       system: [
         {
@@ -245,6 +254,18 @@ describe("ask", () => {
 
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ model: "claude-haiku-5-5" }),
+    );
+  });
+
+  it("uses the effort from ASSISTANT_EFFORT when it is set", async () => {
+    vi.stubEnv("ASSISTANT_EFFORT", " medium ");
+    const user = await createUser();
+    create.mockResolvedValue(textReply("Hi"));
+
+    await ask(user._id, "Hello");
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ output_config: { effort: "medium" } }),
     );
   });
 
@@ -705,6 +726,65 @@ describe("tool use", () => {
 
       await expect(ask(user._id, QUESTION)).rejects.toThrow(ServiceUnavailable);
       expect(await usedToday(user._id)).toBe(0);
+      expect(await playlistRequestsToday(user._id)).toBe(0);
+    });
+
+    it("counts one playlist request for a question that used the song tools", async () => {
+      const user = await createUser();
+      const track = findable();
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockResolvedValueOnce(createReply(track))
+        .mockResolvedValueOnce(textReply("Rainy Day is ready."));
+
+      await ask(user._id, QUESTION);
+
+      expect(await playlistRequestsToday(user._id)).toBe(1);
+      expect(await usedToday(user._id)).toBe(1);
+    });
+
+    it("counts no playlist request when the song tools did not work", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const user = await createUser();
+      getInnertube.mockRejectedValue(new Error("YouTube is down"));
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockResolvedValueOnce(textReply("Song search is down right now."));
+
+      expect(await ask(user._id, QUESTION)).toEqual({
+        answer: "Song search is down right now.",
+      });
+      expect(await playlistRequestsToday(user._id)).toBe(0);
+      expect(await usedToday(user._id)).toBe(1);
+    });
+
+    it("still answers when the playlist requests of the day are used up", async () => {
+      const user = await createUser();
+      await AssistantUsage.create({
+        userId: user._id,
+        day: new Date().toISOString().slice(0, 10),
+        playlistCount: ASSISTANT_PLAYLIST_DAILY_LIMITS.free,
+      });
+      create
+        .mockResolvedValueOnce(searchReply())
+        .mockResolvedValueOnce(textReply("You are out of playlist requests."));
+
+      expect(await ask(user._id, QUESTION)).toEqual({
+        answer: "You are out of playlist requests.",
+      });
+      expect(create.mock.calls[1][0].messages.at(-1).content).toEqual([
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_search",
+          content:
+            "Free plan is limited to 2 playlist requests per day. Upgrade to Premium for 10 per day.",
+          is_error: true,
+        },
+      ]);
+      expect(getInnertube).not.toHaveBeenCalled();
+      expect(await playlistRequestsToday(user._id)).toBe(
+        ASSISTANT_PLAYLIST_DAILY_LIMITS.free,
+      );
     });
 
     it("keeps the question counted when Claude fails after a change", async () => {
@@ -722,6 +802,7 @@ describe("tool use", () => {
       expect(await Playlist.countDocuments({ ownerId: user._id })).toBe(1);
       expect(await AssistantMessage.countDocuments()).toBe(0);
       expect(await usedToday(user._id)).toBe(1);
+      expect(await playlistRequestsToday(user._id)).toBe(1);
     });
 
     it("reports what changed even when Claude refuses afterwards", async () => {
@@ -740,6 +821,43 @@ describe("tool use", () => {
       });
       expect(await AssistantMessage.countDocuments()).toBe(0);
     });
+
+    it("saves a removal as an action of the answer", async () => {
+      const user = await createUser();
+      const track = makeTrack();
+      const playlist = await createPlaylist(user._id, { name: "Rainy Day" });
+      const playlistId = String(playlist._id);
+      await addSongsToPlaylist(playlistId, user._id, [track, makeTrack()]);
+      create
+        .mockResolvedValueOnce(
+          toolUseReply([
+            toolUse(ASSISTANT_TOOLS.REMOVE_SONGS_FROM_PLAYLIST, {
+              playlistId,
+              videoIds: [track.videoId],
+            }),
+          ]),
+        )
+        .mockResolvedValueOnce(textReply("Removed 1 song from Rainy Day."));
+
+      const reply = await ask(user._id, "Remove that song from Rainy Day");
+
+      const action = {
+        type: "songs_removed",
+        playlistId,
+        name: "Rainy Day",
+        songCount: 1,
+        removed: 1,
+      };
+
+      expect(reply).toEqual({
+        answer: "Removed 1 song from Rainy Day.",
+        actions: [action],
+      });
+      expect((await listMessages(user._id)).messages.at(-1).actions).toEqual([
+        action,
+      ]);
+      expect(await playlistRequestsToday(user._id)).toBe(0);
+    });
   });
 
   describe("askStream", () => {
@@ -751,10 +869,40 @@ describe("tool use", () => {
         onText: (text) => events.push(text),
         onTool: ({ name, status }) => events.push(`${name}:${status}`),
         onAction: (action) => events.push(action),
+        onLimit: (limit) => events.push(limit),
       });
 
       return { events, result };
     };
+
+    it("reports a Free plan limit that stopped a tool", async () => {
+      const user = await createUser();
+      await AssistantUsage.create({
+        userId: user._id,
+        day: new Date().toISOString().slice(0, 10),
+        playlistCount: ASSISTANT_PLAYLIST_DAILY_LIMITS.free,
+      });
+      stream
+        .mockReturnValueOnce(fakeStream([], { reply: searchReply() }))
+        .mockReturnValueOnce(fakeStream(["You are out for today."]));
+
+      const { events, result } = streamAsk(user._id);
+
+      expect(await result).toEqual({
+        answer: "You are out for today.",
+        refused: false,
+      });
+      expect(events).toEqual([
+        "start",
+        "search_songs:running",
+        "search_songs:failed",
+        {
+          msg: "Free plan is limited to 2 playlist requests per day. Upgrade to Premium for 10 per day.",
+          code: "PLAN_LIMIT_REACHED",
+        },
+        "You are out for today.",
+      ]);
+    });
 
     it("reports the tool calls and the changes between the pieces of text", async () => {
       const user = await createUser();

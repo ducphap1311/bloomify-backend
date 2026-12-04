@@ -7,6 +7,7 @@ import {
   getPlaylistDetails,
   getPlaylists,
   removeSongFromPlaylist,
+  removeSongsFromPlaylist,
   reorderPlaylistSongs,
   searchSongsForPlaylist,
 } from "../../../src/services/playlist.service.js";
@@ -411,6 +412,61 @@ describe("removeSongFromPlaylist", () => {
       statusCode: 404,
       message: "Song is not in this playlist",
     });
+  });
+});
+
+describe("removeSongsFromPlaylist", () => {
+  it("removes the given songs and reports what is left", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    const [first, second, third] = await fillPlaylist(playlist._id, 3);
+
+    const result = await removeSongsFromPlaylist(playlist._id, owner._id, [
+      first.videoId,
+      third.videoId,
+    ]);
+
+    expect(result).toMatchObject({ removed: 2, songCount: 1 });
+    expect(result.playlist.name).toBe("Mix");
+    expect(await songIdsInOrder(playlist._id)).toEqual([String(second._id)]);
+  });
+
+  it("ignores songs that are not in the playlist", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    await fillPlaylist(playlist._id, 1);
+    const [elsewhere] = await createSongs(1);
+
+    const result = await removeSongsFromPlaylist(playlist._id, owner._id, [
+      elsewhere.videoId,
+      "unknown-video",
+    ]);
+
+    expect(result).toMatchObject({ removed: 0, songCount: 1 });
+  });
+
+  it("keeps the song itself and its place in other playlists", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    const other = await createPlaylist(owner._id, { name: "Other" });
+    const track = makeTrack();
+    await addSongToPlaylist(playlist._id, owner._id, track);
+    await addSongToPlaylist(other._id, owner._id, track);
+
+    await removeSongsFromPlaylist(playlist._id, owner._id, [track.videoId]);
+
+    expect(await PlaylistSong.countDocuments({ playlistId: other._id })).toBe(
+      1,
+    );
+    expect(await Song.countDocuments()).toBe(1);
+  });
+
+  it("does not let a user remove from another user's playlist", async () => {
+    const { playlist } = await createOwnedPlaylist();
+    const [song] = await fillPlaylist(playlist._id, 1);
+    const stranger = await createUser();
+
+    await expect(
+      removeSongsFromPlaylist(playlist._id, stranger._id, [song.videoId]),
+    ).rejects.toMatchObject(NOT_FOUND);
+    expect(await PlaylistSong.countDocuments()).toBe(1);
   });
 });
 

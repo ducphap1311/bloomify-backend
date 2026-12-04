@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ASSISTANT_DAILY_LIMITS,
   ASSISTANT_KNOWLEDGE,
+  ASSISTANT_PLAYLIST_DAILY_LIMITS,
   ASSISTANT_RAG_SYSTEM_PROMPT,
   ASSISTANT_RULES,
   ASSISTANT_SYSTEM_PROMPT,
+  ASSISTANT_TOOLS,
   FREE_LIMITS,
 } from "../../../src/constants/index.js";
 
@@ -51,4 +54,44 @@ describe("knowledge base files", () => {
   ])("matches the Free limit for %s", (row, limit) => {
     expect(freeLimitIn(row)).toBe(limit);
   });
+
+  it.each([
+    ["AI Assistant questions", ASSISTANT_DAILY_LIMITS],
+    [
+      "Of those, questions that build or add to a playlist",
+      ASSISTANT_PLAYLIST_DAILY_LIMITS,
+    ],
+  ])("matches the daily limits for %s", (row, limits) => {
+    const match = ASSISTANT_KNOWLEDGE.match(
+      new RegExp(
+        `\\|\\s*${row}\\s*\\|\\s*(\\d+) a day\\s*\\|\\s*(\\d+) a day\\s*\\|`,
+      ),
+    );
+
+    expect(match?.slice(1).map(Number)).toEqual([limits.free, limits.premium]);
+  });
+
+  it("states the playlist requests of each plan where it explains the assistant", () => {
+    expect(ASSISTANT_KNOWLEDGE).toContain(
+      `Free accounts get ${ASSISTANT_PLAYLIST_DAILY_LIMITS.free} playlist requests a day and Premium ${ASSISTANT_PLAYLIST_DAILY_LIMITS.premium}`,
+    );
+  });
+});
+
+describe("playlist tools in the system prompts", () => {
+  it.each([
+    ["full", ASSISTANT_SYSTEM_PROMPT],
+    ["RAG", ASSISTANT_RAG_SYSTEM_PROMPT],
+  ])(
+    "names every tool and the daily allowance in the %s prompt",
+    (_, prompt) => {
+      for (const tool of Object.values(ASSISTANT_TOOLS)) {
+        expect(prompt).toContain(`\`${tool}\``);
+      }
+
+      expect(prompt).toContain(
+        `(${ASSISTANT_PLAYLIST_DAILY_LIMITS.free} on Free, ${ASSISTANT_PLAYLIST_DAILY_LIMITS.premium} on Premium)`,
+      );
+    },
+  );
 });
