@@ -8,6 +8,7 @@ import {
   getPlaylistDetails,
   getPlaylists,
   removeSongFromPlaylist,
+  renamePlaylist,
   reorderPlaylistSongs,
   searchSongsForPlaylist,
 } from "../controllers/playlist.controller.js";
@@ -22,7 +23,10 @@ import {
   songIdsBody,
   trackBody,
 } from "../validations/common.validation.js";
-import { createPlaylistBody } from "../validations/playlist.validation.js";
+import {
+  createPlaylistBody,
+  renamePlaylistBody,
+} from "../validations/playlist.validation.js";
 
 const playlistRouter = Router();
 
@@ -46,6 +50,7 @@ playlistRouter
 playlistRouter
   .route("/:id")
   .get(validate({ query: keywordQuery }), getPlaylistDetails)
+  .patch(validate({ body: renamePlaylistBody }), renamePlaylist)
   .delete(deletePlaylist);
 
 export default playlistRouter;

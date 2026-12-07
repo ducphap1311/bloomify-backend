@@ -15,6 +15,18 @@ export const createPlaylist = async (req, res) => {
   res.status(StatusCodes.CREATED).json({ playlist });
 };
 
+export const renamePlaylist = async (req, res) => {
+  const { id } = req.params;
+
+  const playlist = await playlistService.renamePlaylist(
+    id,
+    req.user.sub,
+    req.body.name,
+  );
+
+  res.status(StatusCodes.OK).json({ playlist });
+};
+
 export const getPlaylists = async (req, res) => {
   const playlists = await playlistService.getPlaylists(req.user.sub);
 

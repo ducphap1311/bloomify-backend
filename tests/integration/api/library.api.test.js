@@ -109,6 +109,9 @@ describe("playlists", () => {
       makeTrack({ title: "Lofi beat" }),
     );
     const list = await api.get("/api/v1/playlists");
+    const renamed = await api.patch(`/api/v1/playlists/${id}`, {
+      name: "  Road trip  ",
+    });
     const filtered = await api.get(`/api/v1/playlists/${id}?q=lofi`);
     const reordered = await api.patch(`/api/v1/playlists/${id}/songs/reorder`, {
       songIds: [second.body.song._id, first.body.song._id],
@@ -123,7 +126,10 @@ describe("playlists", () => {
     expect([first.status, first.body.song.position]).toEqual([201, 0]);
     expect([second.status, second.body.song.position]).toEqual([201, 1]);
     expect(list.body.playlists).toMatchObject([{ name: "Mix", songCount: 2 }]);
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.playlist).toMatchObject({ _id: id, name: "Road trip" });
     expect(filtered.body.playlist).toMatchObject({
+      name: "Road trip",
       songCount: 2,
       songs: [{ title: "Lofi beat" }],
     });
@@ -131,6 +137,24 @@ describe("playlists", () => {
     expect(removed.status).toBe(204);
     expect(deleted.status).toBe(204);
     expect(gone.status).toBe(404);
+  });
+
+  it("rejects a blank or too long playlist name", async () => {
+    const api = await client();
+    const created = await api.post("/api/v1/playlists", { name: "Mix" });
+    const path = `/api/v1/playlists/${created.body.playlist._id}`;
+
+    const blank = await api.patch(path, { name: "   " });
+    const tooLong = await api.patch(path, { name: "a".repeat(101) });
+
+    expect([blank.status, blank.body.msg]).toEqual([
+      400,
+      "Playlist name is required",
+    ]);
+    expect([tooLong.status, tooLong.body.msg]).toEqual([
+      400,
+      "Playlist name must be at most 100 characters",
+    ]);
   });
 
   it("routes the search endpoint before the playlist id route", async () => {

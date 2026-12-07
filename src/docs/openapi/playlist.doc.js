@@ -17,7 +17,10 @@ import {
   songIdsBody,
   trackBody,
 } from "../../validations/common.validation.js";
-import { createPlaylistBody } from "../../validations/playlist.validation.js";
+import {
+  createPlaylistBody,
+  renamePlaylistBody,
+} from "../../validations/playlist.validation.js";
 import { FREE_LIMITS } from "../../constants/index.js";
 
 const tags = ["Playlists"];
@@ -65,6 +68,20 @@ export const playlistPaths = {
           type: "object",
           properties: { playlist: ref("PlaylistDetails") },
         }),
+        ...errors(400, 401, 404),
+      },
+    },
+    patch: {
+      tags,
+      summary: "Rename a playlist",
+      parameters: [playlistId],
+      requestBody: jsonBody(fromZod(renamePlaylistBody)),
+      responses: {
+        200: json("Renamed", {
+          type: "object",
+          properties: { playlist: ref("Playlist") },
+        }),
+        409: error("You already have a playlist with this name"),
         ...errors(400, 401, 404),
       },
     },

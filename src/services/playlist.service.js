@@ -17,6 +17,14 @@ const getOwnedPlaylist = async (playlistId, ownerId) => {
   return playlist;
 };
 
+const rethrowDuplicateName = (error) => {
+  if (error.code === 11000) {
+    throw new Conflict("You already have a playlist with this name");
+  }
+
+  throw error;
+};
+
 const songLimitError = (limits) =>
   planLimitError(
     `Free plan is limited to ${limits.SONGS_PER_PLAYLIST} songs per playlist. Upgrade to add more.`,
@@ -79,11 +87,19 @@ const createPlaylist = async (ownerId, { name, description }) => {
   try {
     return await Playlist.create({ ownerId, name, description });
   } catch (error) {
-    if (error.code === 11000) {
-      throw new Conflict("You already have a playlist with this name");
-    }
+    rethrowDuplicateName(error);
+  }
+};
 
-    throw error;
+const renamePlaylist = async (playlistId, ownerId, name) => {
+  const playlist = await getOwnedPlaylist(playlistId, ownerId);
+
+  playlist.name = name;
+
+  try {
+    return await playlist.save();
+  } catch (error) {
+    rethrowDuplicateName(error);
   }
 };
 
@@ -281,6 +297,7 @@ const reorderPlaylistSongs = async (playlistId, ownerId, songIds) => {
 
 export {
   createPlaylist,
+  renamePlaylist,
   getPlaylists,
   getPlaylistDetails,
   addSongToPlaylist,

@@ -37,6 +37,7 @@
 - **Greeting.** "Good morning", "Good afternoon" or "Good evening" with the user's name, based on the time on the user's device.
 - **"Continue listening".**
   - Shows a Liked Songs card and up to two of the user's playlists.
+  - The one that is playing now has a blue name and moving bars on its cover. The bars stop while the music is paused.
   - "See all" opens Your Library.
 - **"Recently played".**
   - Shows the last few songs the user played. Clicking one plays it.
@@ -154,17 +155,26 @@ Free accounts can have up to 5 playlists with up to 50 songs each. Premium has n
 
 **Play or shuffle:** use the "Play" and "Enable shuffle" buttons at the top of the playlist.
 
+**Rename a playlist**
+
+1. Use either of these:
+   - on the playlist page, click "Rename playlist" (the pencil next to "Delete playlist")
+   - in Your Library, click "More options" (⋯) on the playlist's card, then "Rename"
+2. Change the name in "Playlist name".
+3. Click "Save".
+
+The songs and their order stay the same. Two playlists of the same user cannot have the same name. Names can be up to 100 characters.
+
 **Delete a playlist**
 
-1. Click "Delete playlist".
+1. Use either of these:
+   - on the playlist page, click "Delete playlist"
+   - in Your Library, click "More options" (⋯) on the playlist's card, then "Delete"
 2. Confirm with "Delete".
 
-The playlist is permanently deleted and cannot be restored. The user is taken back to Your Library.
+The playlist is permanently deleted and cannot be restored. Deleting from the playlist page takes the user back to Your Library.
 
-**Not available yet:**
-
-- Renaming a playlist. Workaround: create a new playlist with the new name, add the songs to it, then delete the old one.
-- Editing a playlist description or cover.
+**Not available yet:** editing a playlist description or cover.
 
 If a playlist page shows "Playlist not found", the playlist was deleted or the link is wrong.
 
@@ -174,6 +184,8 @@ If a playlist page shows "Playlist not found", the playlist was deleted or the l
 
 - Shows playlists and Liked Songs as cards, each with its song count.
 - Tabs: "All", "Playlists", "Liked".
+- The playlist or Liked Songs that is playing now has a blue name, a blue outline and moving bars on its cover. The bars stop while the music is paused.
+- Each playlist card has a "More options" (⋯) button with "Rename" and "Delete".
 
 ### Recently played
 

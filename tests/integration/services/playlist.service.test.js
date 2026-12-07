@@ -8,6 +8,7 @@ import {
   getPlaylists,
   removeSongFromPlaylist,
   removeSongsFromPlaylist,
+  renamePlaylist,
   reorderPlaylistSongs,
   searchSongsForPlaylist,
 } from "../../../src/services/playlist.service.js";
@@ -124,6 +125,71 @@ describe("createPlaylist", () => {
     await expect(
       createPlaylist(new Playlist()._id, { name: "Ghost" }),
     ).rejects.toMatchObject({ statusCode: 404, message: "User not found" });
+  });
+});
+
+describe("renamePlaylist", () => {
+  it("renames the playlist and keeps its songs", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    await fillPlaylist(playlist._id, 2);
+
+    const renamed = await renamePlaylist(playlist._id, owner._id, "Road trip");
+
+    expect(renamed).toMatchObject({ _id: playlist._id, name: "Road trip" });
+    expect(await Playlist.findById(playlist._id).lean()).toHaveProperty(
+      "name",
+      "Road trip",
+    );
+    expect(
+      await PlaylistSong.countDocuments({ playlistId: playlist._id }),
+    ).toBe(2);
+  });
+
+  it("accepts the name the playlist already has", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+
+    await expect(
+      renamePlaylist(playlist._id, owner._id, "Mix"),
+    ).resolves.toHaveProperty("name", "Mix");
+  });
+
+  it("rejects the name of another playlist of the same user", async () => {
+    const { owner, playlist } = await createOwnedPlaylist();
+    await createPlaylist(owner._id, { name: "Chill" });
+
+    await expect(
+      renamePlaylist(playlist._id, owner._id, "Chill"),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: "You already have a playlist with this name",
+    });
+    expect(await Playlist.findById(playlist._id).lean()).toHaveProperty(
+      "name",
+      "Mix",
+    );
+  });
+
+  it("lets a user take a name another user has", async () => {
+    await createOwnedPlaylist();
+    const { owner, playlist } = await createOwnedPlaylist();
+    await renamePlaylist(playlist._id, owner._id, "Other");
+
+    await expect(
+      renamePlaylist(playlist._id, owner._id, "Mix"),
+    ).resolves.toHaveProperty("name", "Mix");
+  });
+
+  it("does not let a user rename another user's playlist", async () => {
+    const { playlist } = await createOwnedPlaylist();
+    const stranger = await createUser();
+
+    await expect(
+      renamePlaylist(playlist._id, stranger._id, "Mine now"),
+    ).rejects.toMatchObject(NOT_FOUND);
+    expect(await Playlist.findById(playlist._id).lean()).toHaveProperty(
+      "name",
+      "Mix",
+    );
   });
 });
 
