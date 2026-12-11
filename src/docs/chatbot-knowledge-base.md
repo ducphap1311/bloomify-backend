@@ -86,7 +86,6 @@ When repeat is off and the last song finishes, playback stops.
 Available on song rows and in the player.
 
 - **"Save to Liked Songs".** Shows "Saved to Liked Songs" (greyed out) when the song is already liked.
-- **"Download".** Opens a download page in a new tab. This option does not appear everywhere.
 - **"Add to playlist".** Lists the user's playlists, newest first. Click a playlist name to add the song.
 - **"New playlist".** Creates a playlist and adds this song to it.
 
